@@ -1,9 +1,9 @@
 #include "ArchipelagoLog.h"
 #include "ArchipelagoLogBuffer.h"
 #include "Logger.h"
+#include "Platform.h"
 #include "RVGLFunctions.h"
 
-#include <windows.h>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -38,7 +38,7 @@ void LogArchipelagoMessage(const char* message) {
     ArchipelagoLogState& state = GetArchipelagoLogState();
     std::lock_guard<std::mutex> lock(state.mutex);
     if (state.buffer.Add(message)) {
-        state.lastMessageMs = GetTickCount64();
+        state.lastMessageMs = Platform::GetMonotonicTimeMs();
     }
 }
 
@@ -62,7 +62,7 @@ void DrawArchipelagoLog() {
     {
         ArchipelagoLogState& state = GetArchipelagoLogState();
         std::lock_guard<std::mutex> lock(state.mutex);
-        if (GetTickCount64() - state.lastMessageMs >= visibleDurationMs) {
+        if (Platform::GetMonotonicTimeMs() - state.lastMessageMs >= visibleDurationMs) {
             return;
         }
         lines = state.buffer.GetLines();

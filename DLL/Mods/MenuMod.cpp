@@ -68,8 +68,6 @@ constexpr float kKnockoutLapCountValueWidth = 88.0f;
 constexpr float kKnockoutFrequencyValueWidth = 110.0f;
 constexpr uint32_t kMenuValueEnabledColor = 0xffebebeb;
 constexpr uint32_t kMenuValueDisabledColor = 0xff464646;
-constexpr uint32_t RVA_OPTIONS_GAME_SETTINGS_MENU_ITEM = 0x00265460;
-constexpr uint32_t RVA_OPTIONS_GAME_SETTINGS_MENU_PANEL = 0x002643a0;
 
 NumericMenuValue g_carCountMenuValue = {};
 NumericMenuValue g_knockoutLapCountMenuValue = {};

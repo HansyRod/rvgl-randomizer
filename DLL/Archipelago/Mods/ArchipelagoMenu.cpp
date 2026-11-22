@@ -1,9 +1,10 @@
 #include "ArchipelagoMenu.h"
 #include "ArchipelagoClient.h"
 #include "ArchipelagoLog.h"
-#include "Addresses.h"
+#include "RVGLAddresses.h"
 #include "CarHooks.h"
 #include "LocaleUtils.h"
+#include "Platform.h"
 #include "RandomizerState.h"
 #include "RVGLMenuStructs.h"
 #include "RVGLMemory.h"
@@ -175,7 +176,7 @@ void DrawFormValue(int slotIndex, int itemIndex) {
         value.erase(0, static_cast<size_t>(RVGL_StringLastCharPos(value.c_str(), -31)));
     }
     if (itemIndex != 0 && g_connectionMenuPanel.selectedItem == itemIndex &&
-        !IsArchipelagoConnectionPending() && ((GetTickCount64() / 256) & 1) == 0) {
+        !IsArchipelagoConnectionPending() && ((Platform::GetMonotonicTimeMs() / 256) & 1) == 0) {
         value += '_';
     }
     // Native menu rows are 16 pixels apart, with a 32-pixel label/value gap.

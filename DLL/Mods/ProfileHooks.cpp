@@ -11,8 +11,8 @@
 #include "ArchipelagoLog.h"
 #include "ArchipelagoMenu.h"
 #include "CustomUnlocks.h"
+#include "Platform.h"
 #include "WindowMode.h"
-#include <rpc.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -142,9 +142,9 @@ bool SaveArchipelagoProfileData() {
     std::ofstream file(temporaryPath, std::ios::binary | std::ios::trunc);
     file << data.dump(2) << '\n';
     file.close();
-    if (!file || !MoveFileExA(temporaryPath.c_str(), g_archipelagoProfilePath.c_str(),
-        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileA(temporaryPath.c_str());
+    if (!file || !Platform::ReplaceFileAtomically(temporaryPath, g_archipelagoProfilePath)) {
+        std::error_code ignoredError;
+        std::filesystem::remove(temporaryPath, ignoredError);
         LogArchipelagoMessagef("Could not save Archipelago profile data: %s. Pending changes remain in memory.", g_archipelagoProfilePath.c_str());
         return false;
     }
@@ -212,15 +212,11 @@ void LoadArchipelagoProfileData(const char* profileName, const ConfigData& confi
             }
         } else {
             // First use: create a new identity because this profile has no JSON file.
-            UUID uuid;
-            RPC_CSTR generatedUUID = nullptr;
-            if (UuidCreate(&uuid) != RPC_S_OK || UuidToStringA(&uuid, &generatedUUID) != RPC_S_OK) {
+            std::string& uuidString = g_archipelagoProfileData.uuid;
+            uuidString = Platform::GenerateUuidHex();
+            if (!IsValidUUID(uuidString)) {
                 throw std::runtime_error("Could not generate a profile UUID.");
             }
-            std::string& uuidString = g_archipelagoProfileData.uuid;
-            uuidString = reinterpret_cast<const char*>(generatedUUID);
-            RpcStringFreeA(&generatedUUID);
-            uuidString.erase(std::remove(uuidString.begin(), uuidString.end(), '-'), uuidString.end());
             // Persist the UUID before connecting so the identity survives restarts.
             if (!SaveArchipelagoProfileData()) {
                 return;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -31,5 +32,9 @@ int CaseInsensitiveCompare(const char* left, const char* right);
 int CaseInsensitiveNCompare(const char* left, const char* right, std::size_t count);
 void CopyTruncated(char* dest, std::size_t destSize, const char* src);
 bool WriteProtectedMemory(void* dest, const void* src, std::size_t size);
+bool WriteExecutableMemory(void* dest, const void* src, std::size_t size);
+uint64_t GetMonotonicTimeMs();
+std::string GenerateUuidHex();
+bool ReplaceFileAtomically(const std::string& sourcePath, const std::string& targetPath);
 
 } // namespace Platform

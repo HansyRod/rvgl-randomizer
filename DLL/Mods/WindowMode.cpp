@@ -1,5 +1,5 @@
 #include "WindowMode.h"
-#include "Addresses.h"
+#include "RVGLAddresses.h"
 #include "LocaleUtils.h"
 #include "Logger.h"
 #include "ProfileHooks.h"
@@ -8,7 +8,12 @@
 #include "SDLFunctions.h"
 #include <cstdio>
 #include <cstring>
+#if defined(_MSC_VER)
 #include <intrin.h>
+#define RVGL_RETURN_ADDRESS() _ReturnAddress()
+#else
+#define RVGL_RETURN_ADDRESS() __builtin_return_address(0)
+#endif
 
 namespace Randomizer {
 
@@ -236,7 +241,7 @@ void Hook_ApplyWindowMode() {
     // _ReturnAddress is the instruction that will execute when this hook
     // returns. Comparing it with the instruction after F11's native call
     // identifies that caller; it does not read the keyboard state.
-    const bool f11 = reinterpret_cast<uintptr_t>(_ReturnAddress()) == AbsFromRva(RVA_F11_APPLY_MODE_RETURN);
+    const bool f11 = reinterpret_cast<uintptr_t>(RVGL_RETURN_ADDRESS()) == AbsFromRva(RVA_F11_APPLY_MODE_RETURN);
     // Dialogs also toggle the fullscreen byte. Only the native F11 call changes
     // the selected mode; a dialog must restore Borderless after it closes.
     if (f11) {
@@ -254,7 +259,7 @@ void Hook_MinimizeGameWindow(void* window) {
     // Keep native focus tracking and -nopause handling intact; only suppress
     // the automatic minimize operation, never an explicit user minimize.
     if (g_mode == WindowMode::Borderless && window == GetWindow() &&
-        reinterpret_cast<uintptr_t>(_ReturnAddress()) == AbsFromRva(RVA_FOCUS_LOSS_MINIMIZE_RETURN)) {
+        reinterpret_cast<uintptr_t>(RVGL_RETURN_ADDRESS()) == AbsFromRva(RVA_FOCUS_LOSS_MINIMIZE_RETURN)) {
         return;
     }
     Orig_MinimizeGameWindow(window);

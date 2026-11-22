@@ -1,14 +1,18 @@
 #include "Platform.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 #if defined(_WIN32)
+#include <rpc.h>
 #include <shellapi.h>
 #else
 #include <cctype>
@@ -261,6 +265,118 @@ bool WriteProtectedMemory(void* dest, const void* src, std::size_t size) {
 
     mprotect(reinterpret_cast<void*>(protectStart), protectSize, oldProtection);
     return true;
+#endif
+}
+
+bool WriteExecutableMemory(void* dest, const void* src, std::size_t size) {
+    if (dest == nullptr || src == nullptr || size == 0) {
+        return false;
+    }
+
+#if defined(_WIN32)
+    DWORD oldProtection = 0;
+    if (!VirtualProtect(dest, size, PAGE_EXECUTE_READWRITE, &oldProtection)) {
+        return false;
+    }
+
+    std::memcpy(dest, src, size);
+    FlushInstructionCache(GetCurrentProcess(), dest, size);
+
+    DWORD ignored = 0;
+    VirtualProtect(dest, size, oldProtection, &ignored);
+    return true;
+#else
+    uintptr_t mappingStart = 0;
+    uintptr_t mappingEnd = 0;
+    int oldProtection = 0;
+    const uintptr_t writeStart = reinterpret_cast<uintptr_t>(dest);
+
+    if (!GetMemoryMapping(writeStart, mappingStart, mappingEnd, oldProtection)) {
+        return false;
+    }
+
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    if (pageSize <= 0) {
+        return false;
+    }
+
+    const uintptr_t pageMask = static_cast<uintptr_t>(pageSize - 1);
+    const uintptr_t protectStart = writeStart & ~pageMask;
+    const uintptr_t protectEnd = (writeStart + size + pageMask) & ~pageMask;
+    const std::size_t protectSize = protectEnd - protectStart;
+    const int writeProtection = oldProtection | PROT_WRITE;
+
+    if (mprotect(reinterpret_cast<void*>(protectStart), protectSize, writeProtection) != 0) {
+        return false;
+    }
+
+    std::memcpy(dest, src, size);
+    char* clearStart = reinterpret_cast<char*>(dest);
+    __builtin___clear_cache(clearStart, clearStart + size);
+
+    mprotect(reinterpret_cast<void*>(protectStart), protectSize, oldProtection);
+    return true;
+#endif
+}
+
+uint64_t GetMonotonicTimeMs() {
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(now).count()
+    );
+}
+
+std::string GenerateUuidHex() {
+#if defined(_WIN32)
+    UUID uuid;
+    RPC_CSTR generatedUUID = nullptr;
+    if (UuidCreate(&uuid) != RPC_S_OK || UuidToStringA(&uuid, &generatedUUID) != RPC_S_OK) {
+        return {};
+    }
+
+    std::string uuidString = reinterpret_cast<const char*>(generatedUUID);
+    RpcStringFreeA(&generatedUUID);
+    uuidString.erase(std::remove(uuidString.begin(), uuidString.end(), '-'), uuidString.end());
+    return uuidString;
+#else
+    std::array<uint8_t, 16> bytes{};
+    bool filled = false;
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    if (urandom) {
+        urandom.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        filled = urandom.gcount() == static_cast<std::streamsize>(bytes.size());
+    }
+    if (!filled) {
+        std::random_device device;
+        for (uint8_t& byte : bytes) {
+            byte = static_cast<uint8_t>(device());
+        }
+    }
+
+    // Set RFC 4122 version 4 and variant bits.
+    bytes[6] = static_cast<uint8_t>((bytes[6] & 0x0F) | 0x40);
+    bytes[8] = static_cast<uint8_t>((bytes[8] & 0x3F) | 0x80);
+
+    static constexpr char kHexDigits[] = "0123456789abcdef";
+    std::string uuidString;
+    uuidString.reserve(32);
+    for (uint8_t byte : bytes) {
+        uuidString.push_back(kHexDigits[byte >> 4]);
+        uuidString.push_back(kHexDigits[byte & 0x0F]);
+    }
+    return uuidString;
+#endif
+}
+
+bool ReplaceFileAtomically(const std::string& sourcePath, const std::string& targetPath) {
+#if defined(_WIN32)
+    return MoveFileExA(
+        sourcePath.c_str(),
+        targetPath.c_str(),
+        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+    ) != 0;
+#else
+    return std::rename(sourcePath.c_str(), targetPath.c_str()) == 0;
 #endif
 }
 

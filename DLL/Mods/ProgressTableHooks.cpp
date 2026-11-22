@@ -49,7 +49,7 @@ char* MutableText(const char* text) {
 }
 
 char** GetLocaleStrings() {
-    return *reinterpret_cast<char***>(AbsFromRva(RVA_LOCALE_STRINGS_PTR));
+    return RVGL::ResolveGlobalPtr<char*>(RVA_LOCALE_STRINGS_PTR);
 }
 
 const char* LocaleStringAtByteOffset(int byteOffset) {
@@ -79,7 +79,7 @@ float TextWidth(const char* text) {
 }
 
 uintptr_t GetMenuSlotsBase() {
-    return *reinterpret_cast<uintptr_t*>(AbsFromRva(RVA_MENU_SLOTS_PTR));
+    return reinterpret_cast<uintptr_t>(RVGL::ResolveGlobalPtr<uint8_t>(RVA_MENU_SLOTS_PTR));
 }
 
 float ReadSlotFloat(int slotIndex, int offset) {

@@ -1,6 +1,6 @@
 #include "KnockoutMode.h"
 #include "30CarMod.h"
-#include "Addresses.h"
+#include "RVGLAddresses.h"
 #include "Logger.h"
 #include "RandomizerState.h"
 #include "RVGLFunctions.h"
@@ -152,7 +152,7 @@ std::vector<CarEntityRuntime*> GetActiveRaceCars() {
 }
 
 uint32_t GetCurrentRaceClockMs() {
-    int* raceClock = *reinterpret_cast<int**>(AbsFromRva(RVA_CURRENT_RACE_CLOCK_MS_PTR));
+    int* raceClock = RVGL::ResolveGlobalPtr<int>(RVA_CURRENT_RACE_CLOCK_MS_PTR);
     return raceClock != nullptr ? static_cast<uint32_t>(*raceClock) : 0;
 }
 
@@ -184,7 +184,7 @@ void ClearNativeKnockoutRaceState() {
 }
 
 uint32_t GetCarPopupColor(const CarEntityRuntime* car) {
-    uint32_t* colors = *reinterpret_cast<uint32_t**>(AbsFromRva(RVA_PLAYER_COLORS_PTR));
+    uint32_t* colors = RVGL::ResolveGlobalPtr<uint32_t>(RVA_PLAYER_COLORS_PTR);
     if (colors == nullptr || car == nullptr) {
         return kDefaultPopupPrefixColor;
     }
@@ -275,7 +275,7 @@ void PatchNativeSingleRaceLabelForKnockout() {
 }
 
 bool IsFrontendMenuPanelActive() {
-    uint8_t* menuSlots = *reinterpret_cast<uint8_t**>(AbsFromRva(RVA_MENU_SLOTS_PTR));
+    uint8_t* menuSlots = RVGL::ResolveGlobalPtr<uint8_t>(RVA_MENU_SLOTS_PTR);
     return menuSlots != nullptr && *reinterpret_cast<uint8_t**>(menuSlots) != nullptr;
 }
 

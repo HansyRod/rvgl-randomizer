@@ -454,6 +454,10 @@ constexpr uint32_t RVA_NCARS = 0x00b43488;
 constexpr uint32_t RVA_SETTINGS_NCARS_MENU_ITEM = 0x00264280;
 constexpr uint32_t RVA_SETTINGS_LAPS_MENU_ITEM = 0x00264240;
 
+// Native Game Settings menu item and panel descriptors under Options, copied as the Mod Settings template.
+constexpr uint32_t RVA_OPTIONS_GAME_SETTINGS_MENU_ITEM = 0x00265460;
+constexpr uint32_t RVA_OPTIONS_GAME_SETTINGS_MENU_PANEL = 0x002643a0;
+
 // Native Next Track row descriptor, copied as the template for the Next Car selector.
 constexpr uint32_t RVA_IN_RACE_NEXT_TRACK_ITEM = 0x002634c0;
 

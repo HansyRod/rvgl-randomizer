@@ -205,7 +205,7 @@ else()
     )
 endif()
 
-set_target_properties(randomizer PROPERTIES OUTPUT_NAME "randomizer")
+set_target_properties(randomizer PROPERTIES OUTPUT_NAME "randomizer" PREFIX "")
 
 # ============================================================================
 # Post-build: copy the mod library next to the test launcher.

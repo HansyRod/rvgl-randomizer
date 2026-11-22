@@ -169,12 +169,14 @@ static void RegisterHooks() {
         "DrawWindowModeMenuRow"
     );
 
+#if defined(_WIN32)
     HookManager::Add(
         AbsFromRva(RVA_SDL_MINIMIZE_WINDOW),
         reinterpret_cast<void*>(Randomizer::Hook_MinimizeGameWindow),
         reinterpret_cast<void**>(&Randomizer::Orig_MinimizeGameWindow),
         "MinimizeGameWindow"
     );
+#endif
 
     // --- Car system ---
     HookManager::Add(

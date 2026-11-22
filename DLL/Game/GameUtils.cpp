@@ -1,6 +1,7 @@
 
 
 #include "GameUtils.h"
+#include "Platform.h"
 #include "RVGLStructs.h"
 #include <cstring>
 #include <vector>
@@ -21,15 +22,19 @@ static const char* stockCars[28] = {
 };
 
 std::string GetCarFolderName(const std::string& path) {
-  if (_strnicmp(path.c_str(), "cars/", 5) == 0 ||
-      _strnicmp(path.c_str(), "cars\\", 5) == 0) {
+  if (Platform::CaseInsensitiveNCompare(path.c_str(), "cars/", 5) == 0 ||
+      Platform::CaseInsensitiveNCompare(path.c_str(), "cars\\", 5) == 0) {
     return path.substr(5);
   }
   return path;
 }
 
 std::string GetCarFolderName(const CarInfo& car) {
-  return GetCarFolderName(std::string(car.internalName, strnlen_s(car.internalName, sizeof(car.internalName))));
+  const void* nul = std::memchr(car.internalName, '\0', sizeof(car.internalName));
+  const size_t length = nul != nullptr
+      ? static_cast<size_t>(static_cast<const char*>(nul) - car.internalName)
+      : sizeof(car.internalName);
+  return GetCarFolderName(std::string(car.internalName, length));
 }
 
 bool IsSameCarFolder(const std::string& left, const char* right) {
@@ -39,7 +44,7 @@ bool IsSameCarFolder(const std::string& left, const char* right) {
 
   const std::string normalizedLeft = GetCarFolderName(left);
   const std::string normalizedRight = GetCarFolderName(right);
-  return _stricmp(normalizedLeft.c_str(), normalizedRight.c_str()) == 0;
+  return Platform::CaseInsensitiveCompare(normalizedLeft.c_str(), normalizedRight.c_str()) == 0;
 }
 
 bool IsStockCar(const std::string internalName) {

@@ -1,7 +1,8 @@
 #include "NativePatches.h"
 #include "PatchAddresses.h"
+#include "Platform.h"
+#include "RVGLAddresses.h"
 #include "Logger.h"
-#include <windows.h>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ std::vector<PatchEntry> g_patches;
 bool g_patchesRegistered = false;
 
 void RegisterPatches() {
+#if defined(_WIN32)
     // LoadCustomCarPool passes strlen(candidateName) to the native comparison
     // helper. That makes a short custom folder such as "hs" compare equal to
     // the prefix of a vanilla folder such as "hsf1". At this point R13 still
@@ -38,59 +40,38 @@ void RegisterPatches() {
         sizeof(expectedBytes),
         "CustomCarNameComparison"
     );
+#elif defined(__linux__)
+    // Linux rvgl.64 has the same strlen(candidateName) comparison bug in
+    // LoadCustomCarPool (0x00447e2a). At this call site RBX holds candidateName,
+    // so moving RBX into RDX compares the complete strings with the same 3-byte size.
+    constexpr uint8_t expectedBytes[] = { 0x48, 0x89, 0xC2 }; // mov rdx, rax
+    constexpr uint8_t replacementBytes[] = { 0x48, 0x89, 0xDA }; // mov rdx, rbx
+
+    Add(
+        RVA_CUSTOM_CAR_NAME_COMPARE_LENGTH,
+        expectedBytes,
+        replacementBytes,
+        sizeof(expectedBytes),
+        "CustomCarNameComparison"
+    );
+#endif
 }
 
 bool WriteBytes(uint8_t* address, const std::vector<uint8_t>& bytes) {
-    DWORD oldProtection = 0;
-    if (!VirtualProtect(
-            address,
-            bytes.size(),
-            PAGE_EXECUTE_READWRITE,
-            &oldProtection
-        )) {
-        return false;
-    }
-
-    std::memcpy(address, bytes.data(), bytes.size());
-    const BOOL flushed = FlushInstructionCache(
-        GetCurrentProcess(),
-        address,
-        bytes.size()
-    );
-
-    DWORD ignoredProtection = 0;
-    const BOOL restored = VirtualProtect(
-        address,
-        bytes.size(),
-        oldProtection,
-        &ignoredProtection
-    );
-
-    if (flushed == FALSE) {
-        Logger::TimestampLogf("[NativePatches] Warning: instruction-cache flush failed");
-    }
-    if (restored == FALSE) {
-        Logger::TimestampLogf("[NativePatches] Warning: page protection restore failed");
-    }
-
-    // The bytes were written successfully. Keep the patch marked as applied so
-    // RemoveAll can still attempt to restore it if cleanup reported a warning.
-    return true;
+    return Platform::WriteExecutableMemory(address, bytes.data(), bytes.size());
 }
 
 bool ApplyPatch(PatchEntry& patch) {
-    HMODULE module = GetModuleHandleA("rvgl.exe");
-    if (module == nullptr) {
+    const uintptr_t moduleBase = RVGL::ModuleBase();
+    if (moduleBase == 0) {
         Logger::TimestampLogf(
-            "[NativePatches] Refusing %s: rvgl.exe is not loaded",
+            "[NativePatches] Refusing %s: RVGL module is not loaded",
             patch.name.c_str()
         );
         return false;
     }
 
-    auto* address = reinterpret_cast<uint8_t*>(
-        reinterpret_cast<uintptr_t>(module) + patch.rva
-    );
+    auto* address = reinterpret_cast<uint8_t*>(moduleBase + patch.rva);
 
     if (std::memcmp(address, patch.replacementBytes.data(), patch.replacementBytes.size()) == 0) {
         patch.applied = true;
@@ -174,8 +155,8 @@ bool InstallAll() {
 }
 
 void RemoveAll() {
-    HMODULE module = GetModuleHandleA("rvgl.exe");
-    if (module == nullptr) {
+    const uintptr_t moduleBase = RVGL::ModuleBase();
+    if (moduleBase == 0) {
         return;
     }
 
@@ -184,9 +165,7 @@ void RemoveAll() {
             continue;
         }
 
-        auto* address = reinterpret_cast<uint8_t*>(
-            reinterpret_cast<uintptr_t>(module) + patch.rva
-        );
+        auto* address = reinterpret_cast<uint8_t*>(moduleBase + patch.rva);
 
         if (std::memcmp(address, patch.replacementBytes.data(), patch.replacementBytes.size()) != 0) {
             Logger::TimestampLogf(

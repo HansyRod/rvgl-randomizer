@@ -1,5 +1,5 @@
 #include "RVGLMemory.h"
-#include "Addresses.h"
+#include "RVGLAddresses.h"
 #include "RVGLStructs.h"
 
 namespace Randomizer {
@@ -9,7 +9,7 @@ bool IsLoadingScreenActive() {
 }
 
 RaceSettingsRuntime* GetRaceSettings() {
-    return *reinterpret_cast<RaceSettingsRuntime**>(AbsFromRva(RVA_RACE_SETTINGS_PTR));
+    return RVGL::ResolveGlobalPtr<RaceSettingsRuntime>(RVA_RACE_SETTINGS_PTR);
 }
 
 int GetActivePlayerSlot() {
@@ -21,12 +21,12 @@ MenuPanelDescriptor* GetCarSelectionMenuPanel() {
 }
 
 MenuPanelSlot* GetMenuPanelSlot(int slotIndex) {
-    auto* slots = *reinterpret_cast<MenuPanelSlot**>(AbsFromRva(RVA_MENU_SLOTS_PTR));
+    auto* slots = RVGL::ResolveGlobalPtr<MenuPanelSlot>(RVA_MENU_SLOTS_PTR);
     return slots == nullptr || slotIndex < 0 ? nullptr : &slots[slotIndex];
 }
 
 PlayerRaceInfoRuntime* GetPlayerRaceInfo() {
-    return *reinterpret_cast<PlayerRaceInfoRuntime**>(AbsFromRva(RVA_PLAYER_RACE_INFO_PTR));
+    return RVGL::ResolveGlobalPtr<PlayerRaceInfoRuntime>(RVA_PLAYER_RACE_INFO_PTR);
 }
 
 const MenuItemDescriptor* GetInRaceNextTrackMenuItem() {
@@ -58,7 +58,7 @@ uint8_t& GetRenderUpdatingFlag() {
 }
 
 RaceTransitionRequest* GetRaceTransitionRequest() {
-    return *reinterpret_cast<RaceTransitionRequest**>(AbsFromRva(RVA_RACE_TRANSITION_REQUEST_PTR));
+    return RVGL::ResolveGlobalPtr<RaceTransitionRequest>(RVA_RACE_TRANSITION_REQUEST_PTR);
 }
 
 GameModeRuntime& GetGameModeRuntime() {
@@ -66,7 +66,7 @@ GameModeRuntime& GetGameModeRuntime() {
 }
 
 StuntArenaProgressRuntime* GetStuntArenaProgress() {
-    return *reinterpret_cast<StuntArenaProgressRuntime**>(AbsFromRva(RVA_TRACK_PROGRESS_CACHE_PTR));
+    return reinterpret_cast<StuntArenaProgressRuntime*>(RVGL::GetTrackProgressCache());
 }
 
 CupResultRuntime& GetCupResultRuntime() {
@@ -74,7 +74,7 @@ CupResultRuntime& GetCupResultRuntime() {
 }
 
 char** GetLocaleStrings() {
-    return *reinterpret_cast<char***>(AbsFromRva(RVA_LOCALE_STRINGS_PTR));
+    return RVGL::ResolveGlobalPtr<char*>(RVA_LOCALE_STRINGS_PTR);
 }
 
 bool IsRaceFinished() {
@@ -82,7 +82,7 @@ bool IsRaceFinished() {
 }
 
 bool IsReplayPlayback() {
-    const auto* flag = *reinterpret_cast<const uint8_t**>(AbsFromRva(RVA_REPLAY_PLAYBACK_FLAG_PTR));
+    const auto* flag = RVGL::ResolveGlobalPtr<const uint8_t>(RVA_REPLAY_PLAYBACK_FLAG_PTR);
     return flag != nullptr && *flag != 0;
 }
 
@@ -91,11 +91,11 @@ CarInfo* GetCarInfoTable() {
 }
 
 CarEntityRuntime* GetLocalPlayerCar() {
-    return *reinterpret_cast<CarEntityRuntime**>(AbsFromRva(RVA_LOCAL_PLAYER_CAR_PTR));
+    return RVGL::ResolveGlobalPtr<CarEntityRuntime>(RVA_LOCAL_PLAYER_CAR_PTR);
 }
 
 RaceResultEntry* GetRaceResultTable() {
-    return *reinterpret_cast<RaceResultEntry**>(AbsFromRva(RVA_RACE_RESULT_TABLE_PTR));
+    return RVGL::ResolveGlobalPtr<RaceResultEntry>(RVA_RACE_RESULT_TABLE_PTR);
 }
 
 CarEntityRuntime* GetLiveCarById(int runtimeCarId) {
@@ -159,12 +159,12 @@ bool IsRandomSkinEnabled() {
 }
 
 int* GetPostRaceMenuDisplayState() {
-    return *reinterpret_cast<int**>(AbsFromRva(RVA_POST_RACE_MENU_DISPLAY_STATE_PTR));
+    return RVGL::ResolveGlobalPtr<int>(RVA_POST_RACE_MENU_DISPLAY_STATE_PTR);
 }
 
 UiViewportRuntime* GetUiViewportRuntime() {
     UiViewportRuntime** viewportSlot =
-        *reinterpret_cast<UiViewportRuntime***>(AbsFromRva(RVA_UI_VIEWPORT_PTR_PTR));
+        RVGL::ResolveGlobalPtr<UiViewportRuntime*>(RVA_UI_VIEWPORT_PTR_PTR);
     return viewportSlot != nullptr ? *viewportSlot : nullptr;
 }
 
@@ -173,7 +173,7 @@ float GetCupProgressUiCoordScale() {
 }
 
 uint8_t* GetCarModelHalfScaleFlagSource() {
-    return *reinterpret_cast<uint8_t**>(AbsFromRva(RVA_DRINKME_ENABLED_PTR));
+    return RVGL::ResolveGlobalPtr<uint8_t>(RVA_DRINKME_ENABLED_PTR);
 }
 
 int& GetTierUnlockTrigger() {
@@ -181,15 +181,15 @@ int& GetTierUnlockTrigger() {
 }
 
 uint8_t* GetFrontendCupResultFlag() {
-    return *reinterpret_cast<uint8_t**>(AbsFromRva(RVA_FRONTEND_CUP_RESULT_FLAG_PTR));
+    return RVGL::ResolveGlobalPtr<uint8_t>(RVA_FRONTEND_CUP_RESULT_FLAG_PTR);
 }
 
 void** GetGameStateFunctionPtr() {
-    return *reinterpret_cast<void***>(AbsFromRva(RVA_GAME_STATE_FUNCTION_PTR));
+    return RVGL::ResolveGlobalPtr<void*>(RVA_GAME_STATE_FUNCTION_PTR);
 }
 
 void* GetMenuInitializeFrontend() {
-    return *reinterpret_cast<void**>(AbsFromRva(RVA_MENU_INITIALIZE_FRONTEND_PTR));
+    return RVGL::ResolveGlobalPtr<void>(RVA_MENU_INITIALIZE_FRONTEND_PTR);
 }
 
 } // namespace Randomizer
