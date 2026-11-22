@@ -3,6 +3,7 @@ pub mod randomizer;
 pub mod launcher;
 pub mod cache; // Added cache module
 pub mod validation;
+pub mod archipelago;
 
 use tauri::Manager;
 
@@ -22,6 +23,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             scanner::scan_install,
+            scanner::verify_rvgl_executable,
             scanner::scan_cars_folder,
             scanner::scan_levels_folder,
             scanner::scan_pack_folder,
@@ -32,9 +34,11 @@ pub fn run() {
             cache::save_cache,
             cache::clear_cache,
             cache::read_config_file,
+            archipelago::extract_archipelago_file,
             cache::write_config_file,
             cache::read_seed_context,
             validation::check_file_exists,
+            validation::check_missing_paths,
             validation::check_path_writable,
             validation::check_carbox_assets_exist,
             validation::check_dll_exists,

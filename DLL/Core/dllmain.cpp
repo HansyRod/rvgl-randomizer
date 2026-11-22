@@ -1,6 +1,7 @@
 #include "HookManager.h"
 #include "Logger.h"
 #include "Platform.h"
+#include "NativePatches.h"
 #include "RandomizerInit.h"
 
 #if defined(_WIN32)
@@ -29,12 +30,14 @@ void OnLibraryLoad(Platform::ModuleHandle module) {
 #endif
 
     Logger::Init(module);
+    NativePatches::InstallAll();
     HookManager::InstallAll();
     Randomizer::Initialize();
 }
 
 void OnLibraryUnload() {
     HookManager::RemoveAll();
+    NativePatches::RemoveAll();
     Logger::Shutdown();
 }
 

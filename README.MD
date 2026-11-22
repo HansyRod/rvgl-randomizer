@@ -14,11 +14,32 @@
 - WebView2 runtime - Obtained automatically during installation.
 
 ### Installation
-1. Download the installer from Re-Volt World or the [Github releases page](https://github.com/HansyRod/rvgl-randomizer/releases).
+1. Download the installer from [Re-Volt World](https://www.revoltworld.net/dl/rvgl-randomizer/) or the [Github releases page](https://github.com/HansyRod/rvgl-randomizer/releases).
 2. Install to a location of your choice.
 3. Run `rvgl-randomizer.exe` to launch the application.
 
 **Note:** RVGL Randomizer creates a new profile in your RVGL installation. Outside of this profile, it doesn't affect your installation. Launching the game outside of RVGL Randomizer will continue to work with the unmodified behaviour.
+
+### Randomizer vs Archipelago Modes
+
+When launching RVGL Randomizer, you may see a choice between Randomizer mode and Archipelago mode.
+
+- Randomizer mode is the classic RVGL Randomizer experience: A single-player campaign where you can customize and randomize the cars, tracks and cups.
+- Archipelago mode gives support for loading games that were randomized through Archipelago.
+- You can switch between the two modes at any point by clicking on the "Mode" step on the wizard.
+
+Some information in this Readme is specific to Randomizer mode. For more information about Archipelago, see the [Archipelago-RVGL page](https://github.com/HansyRod/Archipelago-RVGL).
+
+### Setup
+
+1. Click the Browse button and find your RVGL installation.
+2. Select the `rvgl.exe` executable.
+
+- If using a classic install: `rvgl.exe` is in the root game folder.
+- If using an RVGL Launcher install: `rvgl.exe` is in the `/packs/rvgl_win64` folder.
+
+3. In the Cars and Tracks tabs, you can see the content available on your RVGL installation.
+4. If using an RVGL Launcher install, you can toggle which content packs will be used by the randomizer.
 
 ## How does the randomization process work?
 
@@ -37,15 +58,6 @@
 ## How to Use
 
 This is a step-by-step guide of what you can do in RVGL Randomizer.
-
-### Setup
-
-In this section you can prepare your RVGL installation and available content.
-
-1. Click the Browse button and find your RVGL installation.
-2. Select the `rvgl.exe` executable.
-3. In the Cars and Tracks tabs, you can see the content available on your RVGL installation.
-4. If using an RVGL Launcher install, you can toggle which content packs will be used by the randomizer.
 
 ### Configure
 
@@ -74,10 +86,11 @@ See the [Configure Options](https://github.com/HansyRod/rvgl-randomizer/blob/dev
 In this section you can generate your randomized seed, based on your installed content and configured settings.
 
 To generate a seed, you need to provide:
+
 * **Instance Name** - a unique name for a JSON file. This file will store all chosen settings and the result of the randomization.
 * **Profile Name** - this is the in-game name for your profile in the randomized seed. The name should be different from existing profiles to ensure there are no conflicts in progress table data.
 
-You can share your randomized seed with other players. The JSON files are saved in the `{user}/AppData/Local/com.rod.rvgl-randomizer/generated` folder.
+You can share your randomized seed with other players. The JSON files are saved in the `{user}/AppData/Local/rvgl-randomizer/generated` folder.
 
 A list of previously generated or imported files is available, allowing to switch between campaigns.
 
@@ -103,6 +116,10 @@ WebView2 is already provided in the process of installing RVGL Randomizer. If th
 
 Confirm you have Microsoft Visual C++ Redistributable in your system. You can download the latest x64 version from [Microsoft's website](https://learn.microsoft.com/en-gb/cpp/windows/latest-supported-vc-redist?view=msvc-170#latest-supported-redistributable-version).
 
+* **RVGL doesn't start with this error: "Launch failed: CreateProcess failed: The requested operation requires elevation."**
+
+If you have this error, Windows is not giving RVGL Randomizer permissions to launch RVGL. Right-click the RVGL Randomizer shortcut and choose "Run as Administrator" to work around it.
+
 * **Can I use other mods with RVGL Randomizer?**
 
 RVGL Randomizer is compatible with any custom content mods for cars and tracks. It was not tested and is not guaranteed to be compatible with other mods such as scripting mods.
@@ -118,13 +135,9 @@ There are no plans to support other versions of RVGL or the original version of 
 ## Uninstall
 
 To uninstall, run the `uninstall.exe` provided in the installation folder.
-* After uninstalling, you will be asked if you want to keep or remove your data. Removing your data will delete the `AppData` folder containing the generated seeds.
-* For a complete cleanup, remove the profiles in your RVGL save data folder that were created by RVGL Randomizer.
 
-## Known Issues / Limitations
-
-* Practice Star unlocks can break with randomized track setups, as some custom tracks don't have practice stars.
-* In some custom tracks which have their own soundtrack, the game is playing the default game soundtrack ("Redbook") instead.
+- After uninstalling, you will be asked if you want to keep or remove your data. Removing your data will delete the `AppData` folder containing the generated seeds.
+- For a complete cleanup, remove the profiles in your RVGL save data folder that were created by RVGL Randomizer.
 
 ## Credits and Special Thanks
 

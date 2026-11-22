@@ -3,17 +3,29 @@
 #include "RandomizerState.h"
 #include "TrackHooks.h"
 #include "CarHooks.h"
+#include "CupHooks.h"
 #include "Logger.h"
 #include "ProgressTableHooks.h"
 
 namespace Randomizer {
 
-int GetConditionTrackIndex(const CustomUnlockCondition* condition) {
-    if (condition == nullptr || condition->trackFolder.empty()) {
-        return -1;
+bool HasRequiredTracks(const CustomUnlockCondition* condition, bool (*hasTrackProgress)(int trackIndex)) {
+    if (condition == nullptr || condition->trackFolders.empty()) {
+        return false;
     }
 
-    return FindTrackIdByFolderName(condition->trackFolder);
+    for (const std::string& trackFolder : condition->trackFolders) {
+        if (trackFolder.empty()) {
+            return false;
+        }
+
+        const int trackIndex = FindTrackIdByFolderName(trackFolder);
+        if (trackIndex < 0 || !hasTrackProgress(trackIndex)) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool HasRequiredCount(const CustomUnlockCondition* condition, int currentCount) {
@@ -82,7 +94,13 @@ void MarkArchipelagoItemReceived(const std::string& itemName) {
 
     ArchipelagoRuntimeState& archipelagoState = GetRandomizerContext().archipelagoState;
     std::lock_guard<std::mutex> lock(archipelagoState.itemMutex);
-    archipelagoState.receivedItems.insert(itemName);
+    // insert() returns {iterator, inserted}; second indicates whether ownership is new.
+    const auto insertionResult = archipelagoState.receivedItems.insert(itemName);
+    const bool isNewUnlock = insertionResult.second;
+    if (isNewUnlock) {
+        // RVGL availability needs reevaluation when a new unlock is received.
+        archipelagoState.unlockRefreshPending = true;
+    }
 }
 
 bool HasArchipelagoItem(const std::string& itemName) {
@@ -98,7 +116,49 @@ bool HasArchipelagoItem(const std::string& itemName) {
 void ClearArchipelagoItems() {
     ArchipelagoRuntimeState& archipelagoState = GetRandomizerContext().archipelagoState;
     std::lock_guard<std::mutex> lock(archipelagoState.itemMutex);
+    if (!archipelagoState.receivedItems.empty()) {
+        archipelagoState.unlockRefreshPending = true;
+    }
     archipelagoState.receivedItems.clear();
+}
+
+void RefreshArchipelagoUnlocks() {
+    ArchipelagoRuntimeState& archipelagoState = GetRandomizerContext().archipelagoState;
+    {
+        std::lock_guard<std::mutex> lock(archipelagoState.itemMutex);
+        if (!archipelagoState.unlockRefreshPending) {
+            return;
+        }
+        archipelagoState.unlockRefreshPending = false;
+    }
+
+    ConfigData* config = GetActiveConfig();
+    if (config == nullptr || !config->archipelago.has_value()) {
+        return;
+    }
+
+    UpdateCarCustomUnlocks();
+
+    const Obtain archipelagoObtain = static_cast<Obtain>(CustomUnlockMethod::ArchipelagoItem);
+    for (int trackIndex = 0; trackIndex < GetRuntimeTrackCount(); ++trackIndex) {
+        TrackInfo* track = GetTrackInfoByRuntimeIndex(trackIndex);
+        if (track != nullptr && track->obtainCondition == archipelagoObtain) {
+            // A full server inventory may remove a cached unlock. Rebuild mode
+            // availability while preserving the flag that says the track exists.
+            constexpr uint32_t selectableModes =
+                TRACKAVAIL_NORMAL | TRACKAVAIL_MIRROR | TRACKAVAIL_REVERSE | TRACKAVAIL_REVERSE_MIRROR;
+            track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags & ~selectableModes);
+            Hook_Track_ApplyCustomUnlock(trackIndex);
+        }
+    }
+
+    for (int cupID = 1; cupID <= static_cast<int>(config->cups.size()); ++cupID) {
+        CupProfile* cup = GetCupProfileByCupID(cupID);
+        if (cup != nullptr && cup->numStages > 0 &&
+            cup->obtainCondition == archipelagoObtain) {
+            Hook_Cup_ValidateAndCheckUnlock(cupID);
+        }
+    }
 }
 
 bool EvaluateCustomUnlock(
@@ -112,11 +172,11 @@ bool EvaluateCustomUnlock(
 
     switch (static_cast<CustomUnlockMethod>(obtain)) {
     case CustomUnlockMethod::SpecificRaceWin:
-        return HasRaceWin(GetConditionTrackIndex(condition));
+        return HasRequiredTracks(condition, HasRaceWin);
     case CustomUnlockMethod::SpecificPracticeStar:
-        return HasPracticeStar(GetConditionTrackIndex(condition));
+        return HasRequiredTracks(condition, HasPracticeStar);
     case CustomUnlockMethod::SpecificTimeTrial:
-        return HasNormalTimeTrialBeaten(GetConditionTrackIndex(condition));
+        return HasRequiredTracks(condition, HasNormalTimeTrialBeaten);
     case CustomUnlockMethod::RaceWinCount:
         return HasRequiredCount(condition, CountRaceWins());
     case CustomUnlockMethod::PracticeStarCount:
@@ -175,6 +235,10 @@ void UpdateCarCustomUnlocks() {
         return;
     }
 
+    if (carState.carSelectableState.size() < static_cast<size_t>(carCount)) {
+        carState.carSelectableState.resize(carCount, false);
+    }
+
     for (int i = 0; i < carCount; ++i) {
         CarInfo& currentCar = rawPool[i];
         const int32_t obtain = static_cast<int32_t>(currentCar.obtainCondition);
@@ -186,6 +250,7 @@ void UpdateCarCustomUnlocks() {
         const CustomUnlockCondition* customUnlock = GetCarCustomUnlockCondition(i);
         if (customUnlock == nullptr) {
             currentCar.selectableByPlayer = false;
+            carState.carSelectableState[i] = false;
             LogMissingCustomCarUnlockOnce(i, currentCar);
             continue;
         }
@@ -200,10 +265,15 @@ void UpdateCarCustomUnlocks() {
 
         if (carState.checkCarUnlocksPopup &&
             isUnlocked &&
-            i < carState.carSelectableState.size() &&
             !carState.carSelectableState[i]) {
             TriggerNativeCarUnlockDialog();
         }
+
+        // Keep the transition cache independent from CarInfo::selectableByPlayer.
+        // Native car/physics synchronization can temporarily overwrite that
+        // field with false for custom obtain values because RVGL does not know
+        // how to evaluate obtain values above 5.
+        carState.carSelectableState[i] = isUnlocked;
     }
 
     carState.checkCarUnlocksPopup = true;

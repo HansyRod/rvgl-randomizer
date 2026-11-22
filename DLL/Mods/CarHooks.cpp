@@ -7,7 +7,9 @@
 #include "GameUtils.h"
 #include "CustomUnlocks.h"
 #include "Platform.h"
+#include <algorithm>
 #include <filesystem>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace {
@@ -28,6 +30,72 @@ static const char* defaultCars[49] = {
     "bigvolt", "bossvolt", "jg6rc",   "tc12",    "tc10",     "tc8",       "tc11",
     "tc9",     "jg1jg7",   "tc7",     "jg3loco", "jg4snw35", "jg5purpxl", "jg2fulonx"
 };
+
+bool IsConfiguredExtraCarFolder(const char* folderName) {
+    Randomizer::ConfigData* config = Randomizer::GetActiveConfig();
+    if (config == nullptr || folderName == nullptr) {
+        return false;
+    }
+
+    for (const Randomizer::RandomizedCar& extraCar : config->extraCars) {
+        if (Randomizer::IsSameCarFolder(extraCar.folder, folderName)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+int GetExtraCarSlot(const Randomizer::ConfigData& config, const CarInfo& car) {
+    for (int i = 0; i < static_cast<int>(config.extraCars.size()); ++i) {
+        if (Randomizer::IsSameCarFolder(config.extraCars[i].folder, car.internalName)) {
+            return i;
+        }
+    }
+
+    return static_cast<int>(config.extraCars.size());
+}
+
+void SortCustomCarsByExtraSlot(CarInfo* customPool, int firstCustomCar, int customCount,
+                               const Randomizer::ConfigData& config) {
+    if (customPool == nullptr || customCount <= firstCustomCar || config.extraCars.empty()) {
+        return;
+    }
+
+    // RVGL has already sorted this range by rating. Keep that order for
+    // unconfigured custom cars, while moving configured extras into their
+    // randomizer slot order at the front of the custom section.
+    std::stable_sort(
+        customPool + firstCustomCar,
+        customPool + customCount,
+        [&config](const CarInfo& left, const CarInfo& right) {
+            return GetExtraCarSlot(config, left) < GetExtraCarSlot(config, right);
+        }
+    );
+}
+
+enum class DirScanKind {
+    Other,
+    CarsRoot
+};
+
+std::unordered_map<DirScanState*, DirScanKind> scanKinds;
+bool filterCustomCarFolders = false;
+
+bool IsCarsRootPath(const char* path) {
+    if (path == nullptr) {
+        return false;
+    }
+
+    std::string normalizedPath(path);
+    std::replace(normalizedPath.begin(), normalizedPath.end(), '\\', '/');
+
+    while (!normalizedPath.empty() && normalizedPath.back() == '/') {
+        normalizedPath.pop_back();
+    }
+
+    return Platform::CaseInsensitiveCompare(normalizedPath.c_str(), "cars") == 0;
+}
 
 void InitHardcodedCarPath(int index) {
 
@@ -80,6 +148,8 @@ namespace Randomizer {
 FnLoadVanillaCarPool     Orig_LoadVanillaCarPool     = nullptr;
 FnLoadTextureByName      Orig_LoadTextureByName      = nullptr;
 FnLoadCustomCarPool      Orig_LoadCustomCarPool      = nullptr;
+FnDirScanOpen             Orig_DirScanOpen            = nullptr;
+FnDirScanNext             Orig_DirScanNext            = nullptr;
 FnSyncCarInfoFromPhysics Orig_SyncCarInfoFromPhysics = nullptr;
 FnUpdateCarSelectability Orig_UpdateCarSelectability = nullptr;
 
@@ -98,6 +168,21 @@ RandomizedCar* GetCarConfigByRuntimeIndex(int carIndex) {
         const int dcIndex = carIndex - 35;
         if (dcIndex < static_cast<int>(config->dcCars.size())) {
             return &config->dcCars[dcIndex];
+        }
+    }
+
+    return nullptr;
+}
+
+RandomizedCar* GetExtraCarConfigByInternalName(const std::string& carName) {
+    ConfigData* config = GetActiveConfig();
+    if (config == nullptr) {
+        return nullptr;
+    }
+
+    for (RandomizedCar& extraCar : config->extraCars) {
+        if (IsSameCarFolder(extraCar.folder, carName.c_str())) {
+            return &extraCar;
         }
     }
 
@@ -258,23 +343,85 @@ unsigned long long Hook_LoadTextureByName(char* path, int slotID, int maxMipLeve
 }
 
 
+bool Hook_DirScanOpen(DirScanState* state, const char* path, bool forcePhysical) {
+
+    if (Orig_DirScanOpen == nullptr) {
+        return false;
+    }
+
+    if (!filterCustomCarFolders || state == nullptr || path == nullptr) {
+        return Orig_DirScanOpen(state, path, forcePhysical);
+    }
+
+    scanKinds[state] = IsCarsRootPath(path)
+        ? DirScanKind::CarsRoot
+        : DirScanKind::Other;
+
+    const bool opened = Orig_DirScanOpen(state, path, forcePhysical);
+    if (!opened) {
+        scanKinds.erase(state);
+    }
+
+    return opened;
+}
+
+DirEntry* Hook_DirScanNext(DirScanState* state) {
+
+    if (Orig_DirScanNext == nullptr) {
+        return nullptr;
+    }
+
+    if (!filterCustomCarFolders || state == nullptr) {
+        return Orig_DirScanNext(state);
+    }
+
+    const auto scanKind = scanKinds.find(state);
+
+    if (scanKind == scanKinds.end() || scanKind->second != DirScanKind::CarsRoot) {
+        return Orig_DirScanNext(state);
+    }
+
+    // Keep asking RVGL for entries until one is selected for an Extra slot.
+    // Returning only selected entries makes RVGL perform its normal allocation,
+    // parsing, skin loading, checksum, and cleanup work for those cars.
+    DirEntry* entry = Orig_DirScanNext(state);
+    while (entry != nullptr) {
+        if (IsConfiguredExtraCarFolder(entry->name)) {
+            return entry;
+        }
+
+        entry = Orig_DirScanNext(state);
+    }
+
+    return nullptr;
+}
+
 void Hook_LoadCustomCarPool() {
 
     ConfigData* config = GetActiveConfig();
     RandomizerContext& ctx = GetRandomizerContext();
     CarRuntimeState& carState = ctx.carState;
 
-    // If the config explicitly says not to load extra cars,
-    // skip calling the original function which loads them from disk.
-    if (config != nullptr && !config->global_options.load_extra_cars) {
+    // With neither the load-all flag nor selected Extra cars, there is no
+    // custom-car work for this hook to perform.
+    if (config != nullptr && !config->global_options.load_extra_cars && config->extraCars.empty()) {
         return;
     }
 
-    // Let RVGL load the custom cars from disk into memory first
+    // When load_extra_cars is false, Hook_DirScanNext filters the directory
+    // entries before RVGL reallocates the pool or loads any files. When it is
+    // true, the original loader sees every custom-car entry unchanged.
+    filterCustomCarFolders = config != nullptr && !config->global_options.load_extra_cars;
     Orig_LoadCustomCarPool();
+    filterCustomCarFolders = false;
+    scanKinds.clear();
 
     CarInfo* customPool = GetCarPool();
     int customCount     = GetRuntimeCarCount();
+
+    if (config != nullptr) {
+        SortCustomCarsByExtraSlot(customPool, carState.carCount, customCount, *config);
+    }
 
     // Check if any cars were added to the car table
     if (customPool != nullptr && customCount > carState.carCount) {
@@ -304,6 +451,10 @@ void Hook_SyncCarInfoFromPhysics(int carIndex, CarPhysicsData *physData) {
     ApplyCarMods(carIndex, car, physData);
 
     Orig_SyncCarInfoFromPhysics(carIndex, physData);
+
+    // Native synchronization treats custom obtain values as locked. Reapply
+    // their actual conditions before the selector or race setup uses the car.
+    UpdateCarCustomUnlocks();
 
 }
 
@@ -336,6 +487,9 @@ void ApplyCarMods(int carIndex, CarInfo* car, CarPhysicsData *physData) {
 
     if (config != nullptr) {
         RandomizedCar* carConfigPtr = GetCarConfigByRuntimeIndex(carIndex);
+        if (carConfigPtr == nullptr && carIndex >= 49) {
+            carConfigPtr = GetExtraCarConfigByInternalName(carName);
+        }
 
         if (carConfigPtr != nullptr) {
             RandomizedCar& carConfig = *carConfigPtr;
@@ -351,30 +505,33 @@ void ApplyCarMods(int carIndex, CarInfo* car, CarPhysicsData *physData) {
                 // Note: PhysData doesn't have selectable flags, so we won't apply those there
             }
         }
+
+        const bool carDisabledByAP = 
+            config->archipelago.has_value() &&
+            config->global_options.is_stock_cars &&
+            carIndex >= 35 && carIndex <= 48;
+        
+        if (car->isInvalid || carDisabledByAP) {
+            car->selectableByPlayer = false;
+            car->selectableByCPU = false;
+        }
     }
 
 }
 
 void Hook_UpdateCarSelectability() {
 
-    // Inside your hook function:
     CarInfo* rawPool = GetCarPool();
     int carCount = GetRuntimeCarCount();
 
     // Guard against accessing the pool before it is allocated by the game
     if (rawPool != nullptr && carCount > 0) {
-        CarRuntimeState& carState = GetRandomizerContext().carState;
-
         for (int i = 0; i < carCount; ++i) {
             CarInfo& currentCar = rawPool[i];
             
             // Reapply rating and obtain condition to make sure
             // UpdateCarSelectability runs based on the randomized data
             ApplyCarMods(i, &currentCar, nullptr);
-
-            if (IsCustomObtain(static_cast<int32_t>(currentCar.obtainCondition))) {
-                carState.carSelectableState[i] = currentCar.selectableByPlayer;
-            }
         }
     }
 

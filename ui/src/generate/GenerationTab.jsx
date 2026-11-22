@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { open, confirm } from '@tauri-apps/plugin-dialog';
+import { appLocalDataDir, join } from '@tauri-apps/api/path';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import { useAppContext } from '../AppProvider';
 import HistoryPanel from "../components/HistoryPanel";
 import LoadSeedDialog from "./LoadSeedDialog";
@@ -9,31 +10,21 @@ import "../setup/SetupView.css";
 import "./GenerationTab.css";
 import { PRESETS } from "../configure/presets";
 import { DEFAULT_CAR_OPTIONS } from '../utils/constants';
+import { normalizeConfigureContext } from "../utils/configureContext";
+import { refreshTracks } from "../utils/trackScan";
+import { getFileName, selectSeedFile } from "../utils/seedFile";
+import { getGeneratedAt } from "../utils/seedMetadata";
 
 const { poolRatingDistributions, attrRatingDistributions } = DEFAULT_CAR_OPTIONS;
-
-function getSelectedPath(selected) {
-  if (typeof selected === "string") {
-    return selected;
-  }
-  if (selected && typeof selected === "object" && typeof selected.path === "string") {
-    return selected.path;
-  }
-  return "";
-}
-
-function getFileName(path) {
-  return path.split(/[\\/]/).pop() || path;
-}
 
 function getInstanceNameFromPath(path) {
   return getFileName(path).replace(/\.json$/i, "");
 }
 
-function updateGeneratedHistory(currentHistory, path, instanceName, profileName) {
+function updateGeneratedHistory(currentHistory, path, instanceName, profileName, generatedAt) {
   const history = Array.isArray(currentHistory) ? currentHistory : [];
   const next = history.filter((entry) => entry?.path && entry.path !== path);
-  next.unshift({ path, instanceName, profileName });
+  next.unshift({ path, instanceName, profileName, generatedAt });
   return next;
 }
 
@@ -46,7 +37,7 @@ export default function GenerationTab({errors}) {
   
   // Destructure individual variables
   const { installPath, scanResult } = setup;
-  const { carOptions, trackOptions, carsSpecState, trackSpecState, cupSpecState } = configure;
+  const { carOptions, trackOptions, featureOptions, carsSpecState, trackSpecState, cupSpecState } = configure;
   const { generatedFilePath, instanceName, profileName, generatedHistory } = generate;
   const generatedHistoryList = Array.isArray(generatedHistory) ? generatedHistory : [];
 
@@ -102,7 +93,8 @@ export default function GenerationTab({errors}) {
       const filteredSpecState = {
         ...carsSpecState,
         stockCars: carsSpecState.includeStockCars === false ? [] : carsSpecState.stockCars,
-        dcCars: carsSpecState.includeDcCars === false ? [] : carsSpecState.dcCars
+        dcCars: carsSpecState.includeDcCars === false ? [] : carsSpecState.dcCars,
+        extraCars: carsSpecState.extraCars || []
       };
 
       const showRatingOptions = carOptions?.unlockMode === "random" || carOptions?.unlockMode === "randomRatings";
@@ -122,7 +114,7 @@ export default function GenerationTab({errors}) {
         enableStartingCars: showStartingCars && carOptions.enableStartingCars,
       } : null;
       const sanitizedTrackOptions = trackOptions ? {
-        unlockMode: trackOptions.unlockMode,
+        ...trackOptions,
         includeStuntArena: showTrackObtainOptions && trackOptions.includeStuntArena,
       } : null;
 
@@ -133,6 +125,7 @@ export default function GenerationTab({errors}) {
         carOptions: sanitizedCarOptions,
         trackSpecState,
         trackOptions: sanitizedTrackOptions,
+        featureOptions: featureOptions ?? null,
         cupSpecState: cupSpecState ?? null,
         presetId: configure?.preset ?? "basic",
         presetStockMode: {
@@ -143,22 +136,25 @@ export default function GenerationTab({errors}) {
         profileName: profileName.trim()
       });
 
-      const newHistory = updateGeneratedHistory(
-        generatedHistoryList,
-        outPath,
-        instanceName.trim(),
-        profileName.trim()
-      );
-
       let seedContext = null;
+      let generatedAt;
       try {
         const metadata = await invoke("read_seed_context", { filePath: outPath });
+        generatedAt = getGeneratedAt(metadata);
         if (metadata?.uiContext) {
           seedContext = metadata.uiContext;
         }
       } catch (err) {
         console.error("Failed to read metadata from generated config:", err);
       }
+
+      const newHistory = updateGeneratedHistory(
+        generatedHistoryList,
+        outPath,
+        instanceName.trim(),
+        profileName.trim(),
+        generatedAt
+      );
 
       updateCategoryCtx("generate", {
         generatedFilePath: outPath,
@@ -192,7 +188,8 @@ export default function GenerationTab({errors}) {
       generatedHistoryList,
       file,
       loadedName,
-      resolvedProfileName
+      resolvedProfileName,
+      getGeneratedAt(metadata)
     );
 
     updateCategoryCtx("generate", {
@@ -203,7 +200,7 @@ export default function GenerationTab({errors}) {
 
     if (metadata?.uiContext) {
       if (overrides.overrideConfigure && metadata.uiContext.configure) {
-        updateCategoryCtx("configure", metadata.uiContext.configure);
+        updateCategoryCtx("configure", normalizeConfigureContext(metadata.uiContext.configure));
       }
 
       let currentScanResult = scanResult;
@@ -247,13 +244,14 @@ export default function GenerationTab({errors}) {
             if (newPack.useCars && (!newPack.cars || newPack.cars.length === 0)) {
               newPack.cars = await invoke("scan_cars_folder", { folderPath: `${newPack.absolutePath}\\cars` });
             }
-            if (newPack.useTracks && (!newPack.tracks || newPack.tracks.length === 0)) {
-              newPack.tracks = await invoke("scan_levels_folder", { folderPath: `${newPack.absolutePath}\\levels` });
-            }
             updatedPacks.push(newPack);
           }
           
-          const updatedScanResult = { ...currentScanResult, contentPacks: updatedPacks };
+          const updatedScanResult = await refreshTracks(
+            { ...currentScanResult, contentPacks: updatedPacks },
+            metadata.uiContext.setup?.installPath || installPath,
+          );
+          currentScanResult = updatedScanResult;
           updateCategoryCtx("setup", { scanResult: updatedScanResult });
         } catch (err) {
           console.error("Failed to fetch packs while loading seed:", err);
@@ -265,16 +263,34 @@ export default function GenerationTab({errors}) {
   };
 
   const handleLoadFile = async () => {
-    const file = getSelectedPath(await open({
-      multiple: false,
-      filters: [{ name: "JSON Config", extensions: ["json"] }],
-    }));
+    let defaultPath;
+    try {
+      defaultPath = await join(await appLocalDataDir(), "generated");
+    } catch (err) {
+      console.error("Failed to determine generated seed directory:", err);
+    }
+
+    const file = await selectSeedFile(defaultPath);
     if (!file) return;
 
     const loadedName = getInstanceNameFromPath(file);
 
+    await loadExistingFile(file, loadedName);
+  };
+
+  async function handleLoadFromHistory(entry) {
+    const loadedName = entry.instanceName || getInstanceNameFromPath(entry.path);
+    await loadExistingFile(entry.path, loadedName);
+  }
+
+  async function loadExistingFile(file, loadedName) {
     try {
-      const metadata = await invoke("read_seed_context", { filePath: file });
+      const config = await invoke("read_config_file", { filePath: file });
+      if (config?.archipelago != null) {
+        setMessage("This is an Archipelago file. Load this file in Archipelago mode.");
+        return;
+      }
+      const metadata = config?.metadata;
       if (metadata?.uiContext) {
         setLoadDialogData({ file, metadata, loadedName });
       } else {
@@ -283,22 +299,6 @@ export default function GenerationTab({errors}) {
     } catch (err) {
       console.error("Failed to read metadata from config:", err);
       applyLoad(file, null, loadedName);
-    }
-  };
-
-  async function handleLoadFromHistory(entry) {
-    const loadedName = entry.instanceName || getInstanceNameFromPath(entry.path);
-
-    try {
-      const metadata = await invoke("read_seed_context", { filePath: entry.path });
-      if (metadata?.uiContext) {
-        setLoadDialogData({ file: entry.path, metadata, loadedName });
-      } else {
-        applyLoad(entry.path, metadata, loadedName);
-      }
-    } catch (err) {
-      console.error("Failed to read metadata from history entry:", err);
-      applyLoad(entry.path, null, loadedName);
     }
   }
 
@@ -370,13 +370,13 @@ export default function GenerationTab({errors}) {
         </div>
 
         {message && (
-          <div className="status-message" style={{ marginTop: "1rem", padding: "0.75rem", backgroundColor: "var(--bg-secondary)", borderRadius: "6px" }}>
+          <div className="status-message">
             {message}
           </div>
         )}
 
         <HistoryPanel
-          title="Previous seeds"
+          title="Seed history"
           items={generatedHistoryList.filter((entry) => entry?.path)}
           activeKey={generatedFilePath}
           getKey={(entry) => entry.path}

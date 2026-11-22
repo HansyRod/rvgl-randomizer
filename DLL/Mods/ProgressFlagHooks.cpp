@@ -1,6 +1,13 @@
 #include "ProgressFlagHooks.h"
+#include "ArchipelagoClient.h"
+#include "ArchipelagoEventKeys.h"
+#include "Carsanity.h"
 #include "RVGLAddresses.h"
+#include "KnockoutMode.h"
 #include "Logger.h"
+#include "MenuMod.h"
+#include "RVGLMemory.h"
+#include "ThirtyCarCupMod.h"
 #include "TrackHooks.h"
 #include <array>
 #include <cstdint>
@@ -9,14 +16,12 @@ namespace {
 
 constexpr int kStockProgressTrackCount = 14;
 constexpr int kGameModeCurrentTrackOffset = 0x08;
-constexpr int kStuntProgressCaughtCountOffset = 0x10;
-constexpr int kStuntProgressMaxCountOffset = 0x14;
-constexpr int kStuntProgressCaughtIdsOffset = 0x18;
 
 enum class ProgressEventKind {
     TimeTrialChallengeBeaten,
     PracticeStarFound,
     SingleRaceWon,
+    KnockoutRaceWon,
     ChampionshipWon,
     StuntArenaStarCaught
 };
@@ -29,6 +34,8 @@ const char* GetProgressEventName(ProgressEventKind kind) {
         return "PracticeStarFound";
     case ProgressEventKind::SingleRaceWon:
         return "SingleRaceWon";
+    case ProgressEventKind::KnockoutRaceWon:
+        return "KnockoutRaceWon";
     case ProgressEventKind::ChampionshipWon:
         return "ChampionshipWon";
     case ProgressEventKind::StuntArenaStarCaught:
@@ -38,16 +45,42 @@ const char* GetProgressEventName(ProgressEventKind kind) {
     }
 }
 
+const char* GetTimeTrialEventKeyName(uint32_t flag) {
+    using namespace Randomizer::ArchipelagoEventKeys;
+
+    switch (flag) {
+    case TRACKPROGRESS_NORMAL_CHALLENGE_BEATEN:
+        return TimeTrialNormal;
+    case TRACKPROGRESS_REVERSE_CHALLENGE_BEATEN:
+        return TimeTrialReverse;
+    case TRACKPROGRESS_MIRROR_CHALLENGE_BEATEN:
+        return TimeTrialMirror;
+    default:
+        return nullptr;
+    }
+}
+
+const char* GetTrackEventKeyName(ProgressEventKind kind, uint32_t flag) {
+    using namespace Randomizer::ArchipelagoEventKeys;
+
+    switch (kind) {
+    case ProgressEventKind::TimeTrialChallengeBeaten:
+        return GetTimeTrialEventKeyName(flag);
+    case ProgressEventKind::PracticeStarFound:
+        return PracticeStar;
+    case ProgressEventKind::SingleRaceWon:
+        return SingleRaceWin;
+    default:
+        return nullptr;
+    }
+}
+
 int GetCurrentGameModeValue() {
     return *reinterpret_cast<int*>(AbsFromRva(RVA_GAME_MODE));
 }
 
 int GetCurrentTrackIndex() {
     return *reinterpret_cast<int*>(AbsFromRva(RVA_GAME_MODE) + kGameModeCurrentTrackOffset);
-}
-
-uint8_t* GetTrackProgressCache() {
-    return RVGL::GetTrackProgressCache();
 }
 
 uint32_t GetTrackProgressFlags(int trackIndex) {
@@ -62,30 +95,55 @@ uint32_t GetTrackProgressFlags(int trackIndex) {
 void EmitTrackProgressEvent(ProgressEventKind kind, int trackIndex, uint32_t flag) {
     TrackInfo* track = Randomizer::GetTrackInfoByRuntimeIndex(trackIndex);
     const char* folderName = track != nullptr ? track->folderName : "<unknown>";
+    const char* eventKeyName = GetTrackEventKeyName(kind, flag);
+    const std::string eventKey =
+        track != nullptr
+            ? Randomizer::ArchipelagoEventKeys::MakeNamedEventKey(eventKeyName, track->folderName)
+            : "";
 
     Logger::TimestampLogf(
-        "[ProgressFlagHooks] %s track=%d folder='%s' flag=0x%08x",
+        "[ProgressFlagHooks] %s track=%d folder='%s' flag=0x%08x apKey='%s'",
         GetProgressEventName(kind),
         trackIndex,
         folderName,
-        flag
+        flag,
+        eventKey.empty() ? "<none>" : eventKey.c_str()
     );
+
+    Randomizer::QueueArchipelagoEventKey(eventKey);
 }
 
 void EmitChampionshipWonEvent(int difficultyTier) {
-    Logger::TimestampLogf(
-        "[ProgressFlagHooks] %s difficultyTier=%d",
-        GetProgressEventName(ProgressEventKind::ChampionshipWon),
+    const std::string eventKey = Randomizer::ArchipelagoEventKeys::MakeIndexedEventKey(
+        Randomizer::ArchipelagoEventKeys::ChampionshipWin,
         difficultyTier
     );
+
+    Logger::TimestampLogf(
+        "[ProgressFlagHooks] %s difficultyTier=%d apKey='%s'",
+        GetProgressEventName(ProgressEventKind::ChampionshipWon),
+        difficultyTier,
+        eventKey.empty() ? "<none>" : eventKey.c_str()
+    );
+
+    Randomizer::QueueArchipelagoEventKey(eventKey);
 }
 
 void EmitStuntArenaStarCaughtEvent(int starId) {
-    Logger::TimestampLogf(
-        "[ProgressFlagHooks] %s starId=%d",
-        GetProgressEventName(ProgressEventKind::StuntArenaStarCaught),
-        starId
+    const int checkNumber = Randomizer::ArchipelagoEventKeys::GetStuntStarCheckNumber(starId);
+    const std::string eventKey = Randomizer::ArchipelagoEventKeys::MakeIndexedEventKey(
+        Randomizer::ArchipelagoEventKeys::StuntStar,
+        checkNumber
     );
+
+    Logger::TimestampLogf(
+        "[ProgressFlagHooks] %s starId=%d apKey='%s'",
+        GetProgressEventName(ProgressEventKind::StuntArenaStarCaught),
+        starId,
+        eventKey.empty() ? "<none>" : eventKey.c_str()
+    );
+
+    Randomizer::QueueArchipelagoEventKey(eventKey);
 }
 
 void EmitNewTrackFlagEvents(
@@ -115,6 +173,21 @@ FnUpdateTimeTrialLeaderboards Orig_UpdateTimeTrialLeaderboards = nullptr;
 FnPickup_CollectProgressObject Orig_Pickup_CollectProgressObject = nullptr;
 FnEngine_UpdateRaceProgress Orig_Engine_UpdateRaceProgress = nullptr;
 FnCup_OnStageFinished Orig_Cup_OnStageFinished = nullptr;
+FnRace_TeardownAndSave Orig_Race_TeardownAndSave = nullptr;
+
+void Hook_Race_TeardownAndSave() {
+    const RaceTransitionRequest* transitionRequest = GetRaceTransitionRequest();
+    // A track change may call teardown again after the race is already gone.
+    // Capture this before the original clears the live car and level state.
+    const bool restartingRace = GetGameModeRuntime().levelState == 2 && // Initialized race; teardown changes this to 1.
+        transitionRequest != nullptr &&
+        *transitionRequest == RaceTransitionRequest::ReloadRace && // Restart/reload requested by Restart Race, Next Car or Next Track.
+        !IsReplayPlayback() && GetGameModeRuntime().mode != MODE_REPLAY;
+    Orig_Race_TeardownAndSave();
+    if (restartingRace) {
+        ApplyPendingInRaceCarSelection();
+    }
+}
 
 void Hook_UpdateTimeTrialLeaderboards(int* carRaceData) {
     const int trackIndex = GetCurrentTrackIndex();
@@ -142,10 +215,10 @@ void Hook_Pickup_CollectProgressObject(void* pickup) {
     const int trackIndex = GetCurrentTrackIndex();
     const uint32_t beforeFlags = GetTrackProgressFlags(trackIndex);
 
-    uint8_t* progressCache = GetTrackProgressCache();
+    StuntArenaProgressRuntime* progressCache = GetStuntArenaProgress();
     const int beforeStuntCount =
         gameMode == MODE_STUNT_ARENA && progressCache != nullptr
-            ? *reinterpret_cast<int*>(progressCache + kStuntProgressCaughtCountOffset)
+            ? progressCache->caughtCount
             : -1;
 
     Orig_Pickup_CollectProgressObject(pickup);
@@ -167,31 +240,72 @@ void Hook_Pickup_CollectProgressObject(void* pickup) {
     }
 
     const int afterStuntCount =
-        *reinterpret_cast<int*>(progressCache + kStuntProgressCaughtCountOffset);
+        progressCache->caughtCount;
     if (afterStuntCount <= beforeStuntCount) {
         return;
     }
 
     const int maxStuntCount =
-        *reinterpret_cast<int*>(progressCache + kStuntProgressMaxCountOffset);
+        progressCache->totalCount;
     const int safeAfterStuntCount =
         maxStuntCount > 0 && afterStuntCount > maxStuntCount
             ? maxStuntCount
             : afterStuntCount;
 
     for (int starIndex = beforeStuntCount; starIndex < safeAfterStuntCount; ++starIndex) {
-        const int starId = progressCache[kStuntProgressCaughtIdsOffset + starIndex];
+        const int starId = progressCache->caughtStarIds[starIndex];
         EmitStuntArenaStarCaughtEvent(starId);
     }
 }
 
 void Hook_Engine_UpdateRaceProgress() {
+    RandomizerContext& ctx = GetRandomizerContext();
     const int trackIndex = GetCurrentTrackIndex();
     const uint32_t beforeFlags = GetTrackProgressFlags(trackIndex);
+    const bool knockoutRace =
+        IsKnockoutModeEnabled() &&
+        ctx.knockoutState.modeActive &&
+        GetGameModeRuntime().mode == MODE_SINGLE_RACE;
+    const bool knockoutRaceWasActive = knockoutRace && ctx.knockoutState.raceActive;
 
     Orig_Engine_UpdateRaceProgress();
 
+    TrackInfo* track = GetTrackInfoByRuntimeIndex(trackIndex);
+    if (knockoutRace && track != nullptr && (beforeFlags & TRACKPROGRESS_RACE_WON) == 0) {
+        // Native Engine_UpdateRaceProgress treats Knockout as Single Race and
+        // sets the normal race-win bit when the player crosses the finish line.
+        // Preserve pre-existing Single Race progress, but discard a new native
+        // flag so Knockout wins remain a separate progress event.
+        track->trackProgressFlags = static_cast<TrackProgressFlags>(
+            track->trackProgressFlags & ~TRACKPROGRESS_RACE_WON
+        );
+    }
+
+    UpdateKnockoutRaceProgress();
+
     const uint32_t afterFlags = GetTrackProgressFlags(trackIndex);
+    if (knockoutRace) {
+        if (knockoutRaceWasActive && !ctx.knockoutState.raceActive && ctx.knockoutState.playerWon &&
+            track != nullptr) {
+            const uint32_t flagsBeforeKnockoutWin =
+                static_cast<uint32_t>(track->trackProgressFlags);
+            track->trackProgressFlags = static_cast<TrackProgressFlags>(
+                flagsBeforeKnockoutWin | TRACKPROGRESS_KNOCKOUT_WON
+            );
+
+            EmitNewTrackFlagEvents(
+                trackIndex,
+                flagsBeforeKnockoutWin,
+                static_cast<uint32_t>(track->trackProgressFlags),
+                TRACKPROGRESS_KNOCKOUT_WON,
+                ProgressEventKind::KnockoutRaceWon
+            );
+        }
+        return;
+    }
+
+    UpdateCarsanityRaceProgress();
+
     EmitNewTrackFlagEvents(
         trackIndex,
         beforeFlags,
@@ -201,14 +315,16 @@ void Hook_Engine_UpdateRaceProgress() {
     );
 }
 
-void Hook_Cup_OnStageFinished(uint64_t param1, uint64_t param2, uint64_t param3, FILE* file) {
+void Hook_Cup_OnStageFinished() {
     std::array<uint32_t, kStockProgressTrackCount> beforeFlags = {};
 
     for (int trackIndex = 0; trackIndex < kStockProgressTrackCount; ++trackIndex) {
         beforeFlags[trackIndex] = GetTrackProgressFlags(trackIndex);
     }
 
-    Orig_Cup_OnStageFinished(param1, param2, param3, file);
+    if (!HandleThirtyCarCupOnStageFinished()) {
+        Orig_Cup_OnStageFinished();
+    }
 
     std::array<bool, 6> emittedTiers = {};
     for (int trackIndex = 0; trackIndex < kStockProgressTrackCount; ++trackIndex) {

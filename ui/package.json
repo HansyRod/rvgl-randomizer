@@ -1,18 +1,21 @@
 {
   "name": "rvgl-randomizer-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "npm run test:ui && npm run test:rust",
+    "test:ui": "node --experimental-loader ./scripts/extensionless-loader.mjs --test src/test/*.test.js",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "preview": "vite preview",
     "tauri": "tauri",
     "release": "tauri build",
     "build:dll": "node scripts/build-native.mjs Debug",
     "build:dll:release": "node scripts/build-native.mjs Release",
     "build:all": "npm run build:dll:release && npm run build",
-    "md-to-doc": "cd .. && pandoc README.MD -f markdown -t docx -s -o README.docx && pandoc CONFIGURE.MD -f markdown -t docx -s -o CONFIGURE.docx"
+    "md-to-doc": "cd .. && pandoc README.MD -f markdown -t docx -s -o README.docx && pandoc CONFIGURE.MD -f markdown -t docx -s -o CONFIGURE.docx && pandoc CHANGELOG.MD -f markdown -t docx -s -o CHANGELOG.docx"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

@@ -1,0 +1,108 @@
+import { useState } from "react";
+import { useAppContext } from "../AppProvider";
+import HistoryPanel from "../components/HistoryPanel";
+import SeedSummaryPanel from "../components/SeedSummaryPanel";
+import { getFileName, selectArchipelagoFile } from "../utils/seedFile";
+import { loadArchipelagoFile } from "./archipelagoFile";
+import "../setup/SetupView.css";
+import "../generate/GenerationTab.css";
+
+export default function ImportView() {
+  const { state, updateArchipelagoCategoryCtx } = useAppContext();
+  const { importedFilePath, seedMetadata, importedHistory } = state.archipelago.import;
+  const history = Array.isArray(importedHistory) ? importedHistory : [];
+  const [isLoading, setIsLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function loadFile(file) {
+    setIsLoading(true);
+    setMessage("");
+    setError("");
+    try {
+      const result = await loadArchipelagoFile(file);
+      if (!result) {
+        return;
+      }
+      const { configPath, metadata } = result;
+      const nextHistory = history.filter(entry => entry?.path && entry.path !== configPath);
+      nextHistory.unshift({
+        path: configPath,
+        slotName: metadata.slotName,
+        generatedAt: metadata.generatedAt
+      });
+      updateArchipelagoCategoryCtx("import", {
+        importedFilePath: configPath,
+        seedMetadata: metadata,
+        importedHistory: nextHistory,
+      });
+      setMessage(`Loaded Archipelago player file: ${getFileName(file)}`);
+    } catch (err) {
+      setError(`Could not load ${getFileName(file)}:\n${err?.message || String(err)}`);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleLoadFile() {
+    try {
+      const file = await selectArchipelagoFile();
+      if (file) {
+        await loadFile(file);
+      }
+    } catch (err) {
+      setError(`Could not open the file chooser:\n${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  return (
+    <div style={{ flex: 1, overflowY: "auto", padding: "1rem" }}>
+      <div className="tab-container generation-tab">
+        <p className="tab-description" style={{ marginTop: 0 }}>
+          Load the .aprvgl or .rvgl.json generated for your Archipelago player slot.
+        </p>
+        <div className="generation-tab-grid">
+          <div className="control-panel left-column">
+            <div className="action-row">
+              <button className="primary core-button" onClick={handleLoadFile} disabled={isLoading} style={{ padding: "0.5rem 1.5rem", fontSize: "1rem" }}>
+                {isLoading ? "Loading..." : "Load Archipelago File"}
+              </button>
+            </div>
+            {(message || error) && (
+              <div className="status-message" role={error ? "alert" : "status"} style={{ whiteSpace: "pre-line" }}>
+                {error || message}
+              </div>
+            )}
+            <HistoryPanel
+              title="Archipelago run history"
+              items={history.filter(entry => entry?.path)}
+              activeKey={importedFilePath}
+              getKey={entry => entry.path}
+              getPrimaryText={entry => getFileName(entry.path)}
+              getBadgeLabel={entry => entry.slotName}
+              getBadgeClassName={() => "install-badge badge-seed"}
+              actionLabel="Load"
+              onAction={entry => loadFile(entry.path)}
+              onRemove={path => updateArchipelagoCategoryCtx("import", {
+                importedHistory: history.filter(entry => entry.path !== path),
+              })}
+              disabled={isLoading}
+              summaryLabel="Archipelago runs"
+              style={{ marginTop: "0.5rem" }}
+            />
+          </div>
+          <div className="right-column">
+            {importedFilePath && seedMetadata ? (
+              <SeedSummaryPanel configPath={importedFilePath} seedMetadata={seedMetadata} mode="archipelago" compact={false} />
+            ) : (
+              <div className="empty-summary-placeholder">
+                <span style={{ fontSize: "2rem" }}>📋</span>
+                <p style={{ margin: 0 }}>Load your Archipelago file to see its summary here.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

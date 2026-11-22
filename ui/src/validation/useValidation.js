@@ -7,10 +7,11 @@ import { validateCarOptions } from "./carValidators";
 import { validateTrackSpec } from "./trackValidators";
 import { validateCupSpec } from "./cupValidators";
 import { validateGenerate } from "./generateValidators";
+import { validateArchipelago } from "./archipelagoValidators";
 
 export function useValidation() {
   const { state } = useAppContext();
-  const { setup, configure, generate, play } = state;
+  const { app, setup, configure, generate, archipelago } = state;
   const { preset } = configure || {};
 
   return useMemo(() => {
@@ -30,39 +31,56 @@ export function useValidation() {
       }
     };
 
-    if (setup.scanResult) {
-      collect(validateScan(setup.scanResult, preset));
-      collect(validateSelectedPreset(configure, setup.scanResult, PRESETS));
+    if (setup.installError && !setup.scanResult) {
+      errors.push({
+        id: "scan_install_invalid",
+        scope: "scan",
+        message: setup.installError,
+      });
     }
 
-    if (setup.scanResult && configure.carOptions) {
-      collect(validateCarOptions(
-        configure.carOptions,
-        configure.carsSpecState,
-        setup.scanResult,
-        preset
-      ));
-    }
+    // Validations exclusive to Randomizer mode
+    if (app.mode === "randomizer") {
+      if (setup.scanResult) {
+        collect(validateScan(setup.scanResult, preset));
+        collect(validateSelectedPreset(configure, setup.scanResult, PRESETS));
+      }
 
-    if (setup.scanResult && configure.trackSpecState) {
-      collect(validateTrackSpec(
-        configure.trackSpecState,
-        configure.trackOptions,
-        setup.scanResult,
-        preset
-      ));
-    }
+      if (setup.scanResult && configure.carOptions) {
+        collect(validateCarOptions(
+          configure.carOptions,
+          configure.carsSpecState,
+          setup.scanResult,
+          preset,
+          configure.trackSpecState
+        ));
+      }
 
-    if (configure.cupSpecState && configure.trackSpecState) {
-      collect(validateCupSpec(
-        configure.cupSpecState,
-        configure.trackSpecState,
-        setup.scanResult
-      ));
-    }
+      if (setup.scanResult && configure.trackSpecState) {
+        collect(validateTrackSpec(
+          configure.trackSpecState,
+          configure.trackOptions,
+          setup.scanResult,
+          preset
+        ));
+      }
 
-    collect(validateGenerate(generate));
+      if (configure.cupSpecState && configure.trackSpecState) {
+        collect(validateCupSpec(
+          configure.cupSpecState,
+          configure.trackSpecState,
+          setup.scanResult,
+          configure.featureOptions,
+          configure.carsSpecState,
+          preset
+        ));
+      }
+
+      collect(validateGenerate(generate));
+    } else if (app.mode === "archipelago") {
+      collect(validateArchipelago(setup, archipelago, app.isScanning));
+    }
 
     return { errors, warnings, infos };
-  }, [setup, configure, generate, play]);
+  }, [app.mode, app.isScanning, setup, configure, generate, archipelago]);
 }

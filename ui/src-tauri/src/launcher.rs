@@ -11,6 +11,8 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
+use crate::scanner::verify_rvgl_executable_path;
+
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchResult {
@@ -167,6 +169,10 @@ pub fn launch_game(
     packlist: Option<Vec<String>>,
     profile_name: String,
 ) -> Result<LaunchResult, String> {
+    // Revalidate immediately before injection in case the executable changed
+    // after the installation was selected or while the app was closed.
+    verify_rvgl_executable_path(Path::new(&rvgl_exe_path))?;
+
     let mod_library_path = resolve_mod_library(&app_handle)?;
     let launcher_args = build_launcher_args(&rvgl_exe_path, &extra_args, packlist, &profile_name)?;
 

@@ -34,6 +34,7 @@ namespace Randomizer {
 // ----------------------------------------------------------------------------
 FnLoadVanillaTracks      Orig_LoadVanillaTracks      = nullptr;
 FnLoadCustomTracks       Orig_LoadCustomTracks       = nullptr;
+FnUpdateLevelMusic       Orig_UpdateLevelMusic       = nullptr;
 FnTrack_ApplyCustomUnlock Orig_Track_ApplyCustomUnlock = nullptr;
 FnCheckIfTierChampionshipWon Orig_CheckIfTierChampionshipWon = nullptr;
 FnCheckIfTierTimeTrialsBeaten Orig_CheckIfTierTimeTrialsBeaten = nullptr;
@@ -138,8 +139,22 @@ void ApplyUnlockedTrackAvailability(int trackIndex, TrackInfo* track) {
 
     track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_NORMAL);
 
-    if (!RVGL_TrackReversedDirExists(trackIndex)) {
-        track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_REVERSE);
+    const bool hasReverse = RVGL_TrackReversedDirExists(trackIndex);
+    if (track->obtainCondition == static_cast<Obtain>(CustomUnlockMethod::ArchipelagoItem)) {
+        // The track item grants every supported version, without single-player
+        // challenge requirements. Reverse versions still need native track data.
+        track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_MIRROR);
+        const uint32_t reverseModes = TRACKAVAIL_REVERSE | TRACKAVAIL_REVERSE_MIRROR;
+        if (hasReverse) {
+            track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | reverseModes);
+        } else {
+            track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags & ~reverseModes);
+        }
+        return;
+    }
+
+    if (!hasReverse) {
+        track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_MIRROR);
         return;
     }
 
@@ -156,15 +171,15 @@ void ApplyUnlockedTrackAvailability(int trackIndex, TrackInfo* track) {
         (track->trackProgressFlags & TRACKPROGRESS_MIRROR_CHALLENGE_BEATEN) != 0;
 
     if (normalChallengeSatisfied) {
-        track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_TT);
-    }
-
-    if (reverseChallengeSatisfied) {
         track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_REVERSE);
     }
 
-    if (normalChallengeSatisfied && reverseChallengeSatisfied && mirrorChallengeSatisfied) {
+    if (reverseChallengeSatisfied) {
         track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_MIRROR);
+    }
+
+    if (normalChallengeSatisfied && reverseChallengeSatisfied && mirrorChallengeSatisfied) {
+        track->trackAvailFlags = static_cast<TrackAvailFlags>(track->trackAvailFlags | TRACKAVAIL_REVERSE_MIRROR);
     }
 }
 
@@ -296,6 +311,21 @@ void Hook_LoadCustomTracks() {
         Logger::TimestampLog("[LoadCustomTracks] Reloading default cups after custom tracks");
         Hook_LoadVanillaCups();
     }
+}
+
+void Hook_UpdateLevelMusic() {
+    auto* gameMode = reinterpret_cast<uint8_t*>(AbsFromRva(RVA_GAME_MODE));
+    int* currentTrackIndex = reinterpret_cast<int*>(gameMode + 8);
+    const int savedTrackIndex = *currentTrackIndex;
+
+    // RVGL prefers a level's REDBOOK entry over its MUSIC/MP3 path whenever
+    // the selected track index is below 21. Override that index while the
+    // native selector runs so every level's explicit music path gets the same
+    // opportunity, including tracks randomized into built-in slots. Levels
+    // without MUSIC/MP3 entries still follow the native Redbook fallback.
+    *currentTrackIndex = 21;
+    Orig_UpdateLevelMusic();
+    *currentTrackIndex = savedTrackIndex;
 }
 
 void ApplyStockTrackData(TrackInfo* track) {
