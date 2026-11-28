@@ -33,7 +33,7 @@ export default function InstallPanel({ scanInstall }) {
     const selected = await open({
       multiple: false,
       directory: false,
-      filters: [{ name: "Executable", extensions: ["exe", ""] }],
+      filters: [{ name: "Executable", extensions: ["exe", "64", ""] }],
     });
     if (!selected) return;
     const path = selected.path || selected;

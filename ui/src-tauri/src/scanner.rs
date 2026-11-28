@@ -6,8 +6,16 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 pub const SUPPORTED_RVGL_VERSION: &str = "23.1030a1";
-pub const SUPPORTED_RVGL_SHA256: &str =
+pub const SUPPORTED_RVGL_WINDOWS_SHA256: &str =
     "2BE6A4D343F3EAD02BB40CE9FD2A707193CFB6160CCF4B59BB5D63F890D74B08";
+pub const SUPPORTED_RVGL_LINUX_SHA256: &str =
+    "9D1E25ED7435346CF150A01F6EF045D8D7EA9FE20B1E4440BDBC780B833185D1";
+
+#[cfg(target_os = "linux")]
+pub const SUPPORTED_RVGL_SHA256: &str = SUPPORTED_RVGL_LINUX_SHA256;
+
+#[cfg(not(target_os = "linux"))]
+pub const SUPPORTED_RVGL_SHA256: &str = SUPPORTED_RVGL_WINDOWS_SHA256;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
