@@ -67,18 +67,20 @@ target_include_directories(MinHook PUBLIC
 target_compile_options(MinHook PRIVATE
     $<$<C_COMPILER_ID:MSVC>:/W0>
 )
-elseif(UNIX AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
-    set(DOBBY_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
-    set(DOBBY_BUILD_TEST OFF CACHE BOOL "" FORCE)
-    set(Plugin.ImportTableReplace OFF CACHE BOOL "" FORCE)
-
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     FetchContent_Declare(
-        dobby
-        GIT_REPOSITORY https://github.com/jmpews/Dobby.git
-        GIT_TAG master
+        frida_gum
+        URL "https://github.com/frida/frida/releases/download/17.28.1/frida-gum-devkit-17.28.1-linux-x86_64.tar.xz"
+        URL_HASH SHA256=19906a7f4a29a090af64523e5e008a5b72c4e9f7f6d1c094682e1be4aa44dcf8
+        DOWNLOAD_EXTRACT_TIMESTAMP true
     )
-    FetchContent_MakeAvailable(dobby)
-    set_target_properties(dobby_static PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    FetchContent_MakeAvailable(frida_gum)
+    add_library(frida_gum STATIC IMPORTED)
+    set_target_properties(frida_gum PROPERTIES
+        IMPORTED_LOCATION "${frida_gum_SOURCE_DIR}/libfrida-gum.a"
+        INTERFACE_INCLUDE_DIRECTORIES "${frida_gum_SOURCE_DIR}"
+        INTERFACE_LINK_LIBRARIES "m;resolv;atomic;rt"
+    )
 else()
     message(FATAL_ERROR "Unsupported platform for RVGL Randomizer hook backend.")
 endif()
@@ -152,7 +154,7 @@ set(RANDOMIZER_SOURCES
 if(WIN32)
     list(APPEND RANDOMIZER_SOURCES Core/HookBackend_MinHook.cpp)
 else()
-    list(APPEND RANDOMIZER_SOURCES Core/HookBackend_Dobby.cpp)
+    list(APPEND RANDOMIZER_SOURCES Core/HookBackend_FridaGum.cpp)
 endif()
 
 add_library(randomizer SHARED ${RANDOMIZER_SOURCES})
@@ -193,8 +195,9 @@ if(WIN32)
     )
 else()
     find_package(Threads REQUIRED)
+    target_link_options(randomizer PRIVATE "LINKER:--exclude-libs,libfrida-gum.a")
     target_link_libraries(randomizer PRIVATE
-        dobby_static
+        frida_gum
         ${CMAKE_DL_LIBS}
         Threads::Threads
         apclientpp
