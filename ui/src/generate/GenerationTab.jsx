@@ -242,7 +242,7 @@ export default function GenerationTab({errors}) {
             };
             
             if (newPack.useCars && (!newPack.cars || newPack.cars.length === 0)) {
-              newPack.cars = await invoke("scan_cars_folder", { folderPath: `${newPack.absolutePath}\\cars` });
+              newPack.cars = await invoke("scan_cars_folder", { folderPath: await join(newPack.absolutePath, "cars") });
             }
             updatedPacks.push(newPack);
           }

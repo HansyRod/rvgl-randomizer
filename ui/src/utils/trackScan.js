@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dirname, join } from "@tauri-apps/api/path";
 
 export function trackNeedsRefresh(track) {
   if (track?.trackLengthNormal == null) return true;
@@ -21,9 +22,9 @@ export async function refreshTracks(scanResult, installPath) {
   if (scanResult.installType === "classic") {
     if (!scanResultNeedsRefresh(scanResult) || !installPath) return scanResult;
 
-    const installRoot = installPath.replace(/[\\/]?[^\\/]*$/, "");
+    const installRoot = await dirname(installPath);
     const tracks = await invoke("scan_levels_folder", {
-      folderPath: `${installRoot}\\levels`,
+      folderPath: await join(installRoot, "levels"),
     });
     return { ...scanResult, tracks };
   }
@@ -37,7 +38,7 @@ export async function refreshTracks(scanResult, installPath) {
 
     try {
       const refreshedTracks = await invoke("scan_levels_folder", {
-        folderPath: `${pack.absolutePath}\\levels`,
+        folderPath: await join(pack.absolutePath, "levels"),
       });
       return { ...pack, tracks: refreshedTracks };
     } catch (error) {

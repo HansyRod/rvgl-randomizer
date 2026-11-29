@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { join } from "@tauri-apps/api/path";
 
 export const handleTogglePack = async (packIndex, type, scanResult, updateCategoryCtx) => {
   if (!scanResult) return;
@@ -10,7 +11,7 @@ export const handleTogglePack = async (packIndex, type, scanResult, updateCatego
     if (pack.useCars && pack.cars.length === 0 && pack.hasCars) {
       updateCategoryCtx("app", { isFetchingPack: true });
       try {
-        pack.cars = await invoke("scan_cars_folder", { folderPath: `${pack.absolutePath}\\cars` });
+        pack.cars = await invoke("scan_cars_folder", { folderPath: await join(pack.absolutePath, "cars") });
       } catch (e) {
         console.error(e);
       } finally {
@@ -22,7 +23,7 @@ export const handleTogglePack = async (packIndex, type, scanResult, updateCatego
     if (pack.useTracks && pack.tracks.length === 0 && pack.hasTracks) {
       updateCategoryCtx("app", { isFetchingPack: true });
       try {
-        pack.tracks = await invoke("scan_levels_folder", { folderPath: `${pack.absolutePath}\\levels` });
+        pack.tracks = await invoke("scan_levels_folder", { folderPath: await join(pack.absolutePath, "levels") });
       } catch (e) {
         console.error(e);
       } finally {
