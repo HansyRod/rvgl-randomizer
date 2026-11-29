@@ -404,6 +404,8 @@ mod platform {
     use std::os::unix::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+    use std::sync::mpsc;
+    use std::thread;
 
     const PREPARE_RVGL_LIBRARIES: &str = include_str!("../../../Launcher/prepare-rvgl-libraries.sh");
 
@@ -450,15 +452,56 @@ mod platform {
             .env("RVGL_RANDOMIZER_INHERITED_PRELOAD", inherited_preload)
             .env("RVGL_RANDOMIZER_CONFIG", config_path);
 
-        let child = command
-            .spawn()
-            .map_err(|e| format!("Failed to launch RVGL with LD_PRELOAD: {e}"))?;
+        // Keep ownership of the child until it exits so Linux can reap it.
+        let (launch_tx, launch_rx) = mpsc::channel();
+        thread::Builder::new()
+            .spawn(move || match command.spawn() {
+                Ok(mut child) => {
+                    let _ = launch_tx.send(Ok(LaunchResult { pid: child.id() }));
+                    let _ = child.wait();
+                }
+                Err(error) => {
+                    let _ = launch_tx.send(Err(format!(
+                        "Failed to launch RVGL with LD_PRELOAD: {error}"
+                    )));
+                }
+            })
+            .map_err(|e| format!("Could not start the RVGL launcher thread: {e}"))?;
 
-        Ok(LaunchResult { pid: child.id() })
+        launch_rx
+            .recv()
+            .map_err(|e| format!("Could not get the RVGL launch result: {e}"))?
     }
 
     pub fn is_process_running_platform(pid: u32) -> bool {
-        Path::new("/proc").join(pid.to_string()).exists()
+        // A process that has already exited can have a /proc entry until its parent reaps it.
+        std::fs::read_link(Path::new("/proc").join(pid.to_string()).join("exe")).is_ok()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::time::{Duration, Instant};
+
+        #[test]
+        fn reaps_an_exited_game_process() {
+            let result = launch_game_platform(
+                "/bin/sh".to_string(),
+                vec!["-c".to_string(), "exit 0".to_string()],
+                String::new(),
+                PathBuf::new(),
+            )
+            .expect("test process should launch");
+
+            let process_dir = Path::new("/proc").join(result.pid.to_string());
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while process_dir.exists() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+
+            assert!(!process_dir.exists(), "exited process was not reaped");
+            assert!(!is_process_running_platform(result.pid));
+        }
     }
 }
 
