@@ -10,6 +10,7 @@
 #endif
 #include <windows.h>
 #else
+#include <cstdlib>
 #include <dlfcn.h>
 #include <unistd.h>
 #endif
@@ -73,6 +74,16 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
 
 __attribute__((constructor))
 static void RandomizerSharedObjectAttach() {
+    // The loader has already used our preload list. Restore the inherited value for RVGL's children.
+    if (const char* inheritedPreload = std::getenv("RVGL_RANDOMIZER_INHERITED_PRELOAD")) {
+        if (*inheritedPreload) {
+            setenv("LD_PRELOAD", inheritedPreload, 1);
+        } else {
+            unsetenv("LD_PRELOAD");
+        }
+        unsetenv("RVGL_RANDOMIZER_INHERITED_PRELOAD");
+    }
+
     Dl_info info{};
     Platform::ModuleHandle module = nullptr;
 

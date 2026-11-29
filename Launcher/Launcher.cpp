@@ -3,6 +3,7 @@
 #include <cctype>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -10,11 +11,14 @@
 #endif
 #include <windows.h>
 #else
+#include "PrepareRvglLibraries.h"
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fcntl.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -115,6 +119,61 @@ bool InjectDll(HANDLE hProcess, const std::string& dllPath) {
 #endif
 
 #if !defined(_WIN32)
+std::string GetBundledRvglPreloads(const std::filesystem::path& exePath, std::string& preloads) {
+    int outputPipe[2];
+    if (pipe2(outputPipe, O_CLOEXEC) != 0) {
+        return std::strerror(errno);
+    }
+    const pid_t child = fork();
+    if (child < 0) {
+        const int forkError = errno;
+        close(outputPipe[0]);
+        close(outputPipe[1]);
+        return std::strerror(forkError);
+    }
+    if (child == 0) {
+        close(outputPipe[0]);
+        if (dup2(outputPipe[1], STDOUT_FILENO) < 0) {
+            _exit(127);
+        }
+        close(outputPipe[1]);
+        execlp("bash", "bash", "-c", kPrepareRvglLibraries, "prepare-rvgl-libraries", exePath.c_str(), nullptr);
+        _exit(127);
+    }
+
+    close(outputPipe[1]);
+    int readError = 0;
+    char buffer[128];
+    for (;;) {
+        const ssize_t size = read(outputPipe[0], buffer, sizeof(buffer));
+        if (size > 0) {
+            preloads.append(buffer, static_cast<std::size_t>(size));
+        } else if (size == 0) {
+            break;
+        } else if (errno != EINTR) {
+            readError = errno;
+            break;
+        }
+    }
+    close(outputPipe[0]);
+
+    int status;
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited < 0) {
+        return std::strerror(errno);
+    }
+    if (readError != 0) {
+        return std::strerror(readError);
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return "The library check command failed. See the messages on stderr.";
+    }
+    return {};
+}
+
 std::vector<std::string> SplitExtraArgs(const std::string& args) {
     std::vector<std::string> result;
     std::string current;
@@ -219,22 +278,42 @@ LaunchResult Launch(const LaunchConfig& config) {
 
     return { true, "", pid };
 #else
+    std::error_code pathError;
+    const auto exePath = std::filesystem::absolute(config.rvglExePath, pathError);
+    if (pathError) {
+        return { false, "Could not resolve the RVGL executable: " + pathError.message(), 0 };
+    }
+    std::string preloads;
+    const std::string libraryError = GetBundledRvglPreloads(exePath, preloads);
+    if (!libraryError.empty()) {
+        return { false, "Could not check RVGL libraries: " + libraryError, 0 };
+    }
+    preloads += config.modLibraryPath;
+    const char* inherited = std::getenv("LD_PRELOAD");
+    const std::string inheritedPreload = inherited ? inherited : "";
+    if (!inheritedPreload.empty()) {
+        preloads += ":";
+        preloads += inheritedPreload;
+    }
+    const auto workingDir = exePath.parent_path();
+
     const pid_t child = fork();
     if (child < 0) {
         return { false, "fork failed.", 0 };
     }
 
     if (child == 0) {
-        const std::string workingDir = GetDirectoryFromPath(config.rvglExePath);
-        chdir(workingDir.c_str());
-
-        setenv("LD_PRELOAD", config.modLibraryPath.c_str(), 1);
+        if (chdir(workingDir.c_str()) != 0) {
+            _exit(127);
+        }
+        setenv("LD_PRELOAD", preloads.c_str(), 1);
+        setenv("RVGL_RANDOMIZER_INHERITED_PRELOAD", inheritedPreload.c_str(), 1);
         if (!config.configPath.empty()) {
             setenv("RVGL_RANDOMIZER_CONFIG", config.configPath.c_str(), 1);
         }
 
         std::vector<std::string> args;
-        args.push_back(config.rvglExePath);
+        args.push_back(exePath.string());
         for (const std::string& arg : SplitExtraArgs(config.extraArgs)) {
             args.push_back(arg);
         }
@@ -246,7 +325,7 @@ LaunchResult Launch(const LaunchConfig& config) {
         }
         argv.push_back(nullptr);
 
-        execv(config.rvglExePath.c_str(), argv.data());
+        execv(exePath.c_str(), argv.data());
         _exit(127);
     }
 

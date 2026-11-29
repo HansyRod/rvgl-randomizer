@@ -22,6 +22,12 @@ target_include_directories(TestLauncher PRIVATE
 
 if(WIN32)
     target_link_libraries(TestLauncher PRIVATE kernel32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(library_script "${CMAKE_CURRENT_SOURCE_DIR}/prepare-rvgl-libraries.sh")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${library_script}")
+    file(READ "${library_script}" prepare_rvgl_libraries)
+    configure_file(PrepareRvglLibraries.h.in PrepareRvglLibraries.h @ONLY)
+    target_include_directories(TestLauncher PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 set_target_properties(TestLauncher PROPERTIES OUTPUT_NAME "TestLauncher")

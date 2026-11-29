@@ -1,0 +1,5 @@
+#pragma once
+
+inline constexpr char kPrepareRvglLibraries[] = R"rvgl(
+@prepare_rvgl_libraries@
+)rvgl";

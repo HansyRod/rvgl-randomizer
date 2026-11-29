@@ -399,8 +399,13 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::LaunchResult;
+    use std::env;
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+
+    const PREPARE_RVGL_LIBRARIES: &str = include_str!("../../../Launcher/prepare-rvgl-libraries.sh");
 
     pub fn launch_game_platform(
         rvgl_exe_path: String,
@@ -410,14 +415,39 @@ mod platform {
     ) -> Result<LaunchResult, String> {
         let working_dir = Path::new(&rvgl_exe_path)
             .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
+            .unwrap_or_else(|| Path::new("."));
+
+        // Check the unmodified loader search path before preloading the mod and any fallbacks.
+        let library_check = Command::new("bash")
+            .args([
+                "-c",
+                PREPARE_RVGL_LIBRARIES,
+                "prepare-rvgl-libraries",
+                &rvgl_exe_path,
+            ])
+            .output()
+            .map_err(|e| format!("Could not run the RVGL library check: {e}"))?;
+        if !library_check.status.success() {
+            return Err(format!(
+                "Could not check RVGL libraries ({}): {}",
+                library_check.status,
+                String::from_utf8_lossy(&library_check.stderr).trim()
+            ));
+        }
+        let mut preloads = OsString::from_vec(library_check.stdout);
+        preloads.push(mod_library_path);
+        let inherited_preload = env::var_os("LD_PRELOAD").unwrap_or_default();
+        if !inherited_preload.is_empty() {
+            preloads.push(":");
+            preloads.push(&inherited_preload);
+        }
 
         let mut command = Command::new(&rvgl_exe_path);
         command
             .current_dir(working_dir)
             .args(launcher_args)
-            .env("LD_PRELOAD", mod_library_path)
+            .env("LD_PRELOAD", preloads)
+            .env("RVGL_RANDOMIZER_INHERITED_PRELOAD", inherited_preload)
             .env("RVGL_RANDOMIZER_CONFIG", config_path);
 
         let child = command
