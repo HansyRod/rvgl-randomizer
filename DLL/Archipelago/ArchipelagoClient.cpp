@@ -32,12 +32,14 @@
 #include "ArchipelagoLog.h"
 #include "ArchipelagoEventKeys.h"
 #include "Logger.h"
+#include "Platform.h"
 #include "ProfileHooks.h"
 
 #include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <list>
 #include <iterator>
@@ -47,6 +49,10 @@
 #include <set>
 #include <string>
 #include <unordered_set>
+
+#if defined(__linux__)
+#include <openssl/x509.h>
+#endif
 
 namespace Randomizer {
 namespace {
@@ -91,6 +97,31 @@ struct ArchipelagoClientState {
 ArchipelagoClientState& GetArchipelagoClientState() {
     static ArchipelagoClientState state;
     return state;
+}
+
+std::string GetArchipelagoCertificateStore() {
+#if defined(__linux__)
+    // AppImage OpenSSL may look in a build-distribution directory absent on the host.
+    // Preserve explicit overrides and let OpenSSL use its defaults when present.
+    if (std::getenv("SSL_CERT_FILE") || std::getenv("SSL_CERT_DIR") ||
+        Platform::FileExists(X509_get_default_cert_file())) {
+        return {};
+    }
+
+    for (const char* path : {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/ssl/cert.pem",
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        "/etc/ssl/ca-bundle.pem",
+    }) {
+        if (Platform::FileExists(path)) {
+            Logger::TimestampLogf("[Archipelago] Using system CA bundle at %s.", path);
+            return path;
+        }
+    }
+#endif
+    // An empty path lets wswrap use the platform's default certificate store.
+    return {};
 }
 
 bool IsSlotConnected(const ArchipelagoClientState& state) {
@@ -488,7 +519,8 @@ void StartArchipelagoClient() {
         state.client = std::make_shared<APClient>(
             state.config.uuid,
             state.config.gameName,
-            state.config.serverUri
+            state.config.serverUri,
+            state.config.serverUri.rfind("wss://", 0) == 0 ? GetArchipelagoCertificateStore() : std::string{}
         );
 
         state.client->set_room_info_handler([]() {
