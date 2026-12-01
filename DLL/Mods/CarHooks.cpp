@@ -386,7 +386,7 @@ DirEntry* Hook_DirScanNext(DirScanState* state) {
     // parsing, skin loading, checksum, and cleanup work for those cars.
     DirEntry* entry = Orig_DirScanNext(state);
     while (entry != nullptr) {
-        if (IsConfiguredExtraCarFolder(entry->name)) {
+        if (IsConfiguredExtraCarFolder(GetDirEntryName(*entry))) {
             return entry;
         }
 

@@ -1,4 +1,5 @@
 #pragma once
+#include "RVGLDirectory.h"
 #include "RVGLStructs.h"
 #include "ConfigData.h"
 #include <cstdio>
