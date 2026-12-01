@@ -61,7 +61,7 @@ export async function validateArchipelagoLaunch(setup, archipelago) {
     let directories = [];
     if (setup.scanResult.installType === "launcher") {
       const packsDir = setup.installPath.replace(/\\/g, "/").split("/").slice(0, -2).join("/");
-      const { packlist } = getArchipelagoPacks(setup.scanResult, discovery, metadata, archipelago.play.extraPacks);
+      const { packlist } = getArchipelagoPacks(setup.scanResult, discovery, metadata, archipelago.play.extraPacks, setup.installPath);
       directories = packlist.map(name => `${packsDir}/${name}`);
     }
     const missing = await invoke("check_missing_paths", { files, directories });

@@ -34,11 +34,19 @@ export const handleTogglePack = async (packIndex, type, scanResult, updateCatego
   updateCategoryCtx("setup", { scanResult: newResult });
 };
 
-export const getAutoPacks = (scanResult) => {
+export function getLauncherSupportPacks(installPath = "") {
+  const parts = installPath.toLowerCase().split(/[\\/]/);
+  const executable = parts.at(-1);
+  const isLinux = executable.endsWith(".64")
+    || (parts.at(-2) === "rvgl_linux" && !executable.endsWith(".exe"));
+  return [isLinux ? "rvgl_linux" : "rvgl_win64", "rvgl_assets"];
+}
+
+export const getAutoPacks = (scanResult, installPath) => {
   
   const allPacks = scanResult?.contentPacks || [];
 
-  let autoPacks = ["rvgl_win64", "rvgl_assets"];
+  let autoPacks = getLauncherSupportPacks(installPath);
   
   const game_files_pack = allPacks.find(p => p.name.toLowerCase() === "game_files");
   if (!game_files_pack || (!game_files_pack.useCars && !game_files_pack.useTracks)) {

@@ -185,6 +185,18 @@ test("Launcher packlist checks use the native parent path", async () => {
   }
 });
 
+test("Linux Archipelago launches check the Linux game pack", async () => {
+  const current = state();
+  const packsDir = "/home/deck/.var/app/org.rvgl.rvmm/data/rvmm/packs";
+  current.setup.installPath = `${packsDir}/rvgl_linux/rvgl.64`;
+  await withNative(async calls => {
+    assert.deepEqual((await validateLaunch(current)).errors, []);
+    const { directories } = calls.find(call => call.command === "check_missing_paths").args;
+    assert.ok(directories.includes(`${packsDir}/rvgl_linux`));
+    assert.ok(!directories.includes(`${packsDir}/rvgl_win64`));
+  });
+});
+
 test("classic launches check content without Launcher directories; Randomizer keeps its own existing checks", async () => {
   const current = state();
   current.setup.scanResult.installType = "classic";

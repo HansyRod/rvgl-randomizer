@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getArchipelagoPacks } from "../play/archipelagoPacks.js";
+import { getAutoPacks } from "../setup/packHelpers.js";
 
 function pack(name, overrides = {}) {
   return { name, hasCars: false, hasTracks: false, hasOtherContent: false, useCars: false, useTracks: false, ...overrides };
@@ -11,6 +12,25 @@ function discovery(sources = {}) {
     stockCars: "game_files", stockTracks: "game_files", dcCars: "dc_cars", dcTracks: "dc_track", ...sources,
   }).map(([id, packName]) => [id, { sources: [{ packName }] }])) };
 }
+
+test("Launcher support packs follow the selected executable in both modes", () => {
+  const scanResult = { contentPacks: [
+    pack("rvgl_linux"), pack("rvgl_win64"), pack("game_files", { useCars: true, useTracks: true }),
+  ] };
+  const installs = [
+    ["/home/deck/packs/rvgl_linux/rvgl.64", "rvgl_linux"],
+    ["/home/deck/packs/custom_build/RVGL.64", "rvgl_linux"],
+    ["/home/deck/packs/rvgl_linux/rvgl", "rvgl_linux"],
+    ["D:\\Games\\packs\\rvgl_win64\\RVGL.EXE", "rvgl_win64"],
+  ];
+  for (const [installPath, gamePack] of installs) {
+    const supportPacks = [gamePack, "rvgl_assets"];
+    assert.deepEqual(getAutoPacks(scanResult, installPath), supportPacks);
+    const result = getArchipelagoPacks(scanResult, discovery(), {}, [gamePack], installPath);
+    assert.deepEqual(result.autoPacks, supportPacks);
+    assert.deepEqual(result.packlist, ["game_files", ...supportPacks]);
+  }
+});
 
 test("AP packs follow independent file requirements rather than Randomizer selections", () => {
   const scanResult = { contentPacks: [

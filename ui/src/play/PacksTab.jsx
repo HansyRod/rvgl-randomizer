@@ -11,11 +11,11 @@ function PacksTab() {
   const isArchipelago = app.mode === "archipelago";
   
   // Destructure individual variables
-  const { scanResult } = setup;
+  const { installPath, scanResult } = setup;
   const extraPacks = isArchipelago ? archipelago.play.extraPacks : play.extraPacks;
 
   const allPacks = scanResult?.contentPacks || [];
-  let autoPacks = getAutoPacks(scanResult);
+  let autoPacks = getAutoPacks(scanResult, installPath);
 
   let selectedContentPacks = allPacks.filter(
     pack => pack.useCars || pack.useTracks
@@ -29,7 +29,7 @@ function PacksTab() {
   );
 
   if (isArchipelago) {
-    const packs = getArchipelagoPacks(scanResult, archipelago.setup.scanResult, archipelago.import.seedMetadata, extraPacks);
+    const packs = getArchipelagoPacks(scanResult, archipelago.setup.scanResult, archipelago.import.seedMetadata, extraPacks, installPath);
     autoPacks = packs.autoPacks;
     selectedContentPacks = packs.selectedContentPacks;
     extraPackCandidates = packs.extraPackCandidates;

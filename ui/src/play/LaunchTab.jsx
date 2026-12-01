@@ -31,14 +31,15 @@ export default function LaunchTab({errors}) {
     let packlist = null;
     if (scanResult.installType === 'launcher') {
       if (isArchipelago) {
-        packlist = getArchipelagoPacks(scanResult, archipelago.setup.scanResult, seedMetadata, archipelago.play.extraPacks).packlist;
+        packlist = getArchipelagoPacks(scanResult, archipelago.setup.scanResult, seedMetadata, archipelago.play.extraPacks, installPath).packlist;
       } else {
-        const autoPacks = getAutoPacks(scanResult);
+        const autoPacks = getAutoPacks(scanResult, installPath);
         const selectedContentPacks = scanResult.contentPacks
           .filter(p => p.useCars || p.useTracks)
           .map(p => p.name);
 
-        packlist = [...selectedContentPacks, ...extraPacks, ...autoPacks];
+        const selectedExtras = extraPacks.filter(name => !autoPacks.includes(name.toLowerCase()));
+        packlist = [...selectedContentPacks, ...selectedExtras, ...autoPacks];
       }
     }
 

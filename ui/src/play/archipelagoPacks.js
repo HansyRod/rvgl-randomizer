@@ -1,6 +1,7 @@
 import { getArchipelagoCategoryIds } from "../import/archipelagoSeed";
+import { getLauncherSupportPacks } from "../setup/packHelpers";
 
-export function getArchipelagoPacks(scanResult, discovery, metadata, extraPacks) {
+export function getArchipelagoPacks(scanResult, discovery, metadata, extraPacks, installPath) {
   const allPacks = scanResult?.contentPacks || [];
   const categoryIds = getArchipelagoCategoryIds(metadata);
   // Resolve only categories needed by the run. Loading a source pack loads both its cars and tracks.
@@ -8,7 +9,7 @@ export function getArchipelagoPacks(scanResult, discovery, metadata, extraPacks)
   const requiredNames = [...new Set(sources.map(source => source.packName).filter(Boolean))];
   const selectedContentPacks = requiredNames.map(name => allPacks.find(pack => pack.name === name)).filter(Boolean);
   // Add launch-time support/extra packs to the required content packs.
-  const autoPacks = ["rvgl_win64", "rvgl_assets"];
+  const autoPacks = getLauncherSupportPacks(installPath);
   const gameFiles = allPacks.find(pack => pack.name.toLowerCase() === "game_files");
   if (gameFiles && !requiredNames.includes(gameFiles.name)) {
     autoPacks.push(gameFiles.name);
