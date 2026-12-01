@@ -447,7 +447,7 @@ constexpr uint32_t RVA_RACE_PARTICIPANT_RECORDS = 0x00b28ad0;
 
 // Head of the active CarEntity linked list. Each node is a live car instance;
 // this is separate from the CarInfo model metadata table.
-constexpr uint32_t RVA_CAR_LIST_HEAD = 0x0a8d9e00;
+constexpr uint32_t RVA_CAR_LIST_HEAD = 0x0a8d9e08;
 
 // Direct active race settings block (RaceSettingsRuntime, resolved via RVGL::ResolveGlobalPtr).
 constexpr uint32_t RVA_RACE_SETTINGS_PTR = 0x0aa79d00;
