@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { posix, win32 } from "node:path";
 import test from "node:test";
 import { validateArchipelago } from "../validation/archipelagoValidators.js";
 import { validateLaunch } from "../validation/launchValidators.js";
@@ -38,6 +39,10 @@ async function withNative(run, respond = () => true) {
   const calls = [];
   globalThis.window = { __TAURI_INTERNALS__: { invoke: async (command, args) => {
     calls.push({ command, args });
+    if (command === "plugin:path|dirname") {
+      const path = args.path.startsWith("/") ? posix : win32;
+      return path.dirname(args.path);
+    }
     const response = respond(command, args);
     if (response instanceof Error) throw response;
     if (command === "check_missing_paths" && response === true) return { files: [], directories: [] };
@@ -161,6 +166,23 @@ test("common missing launch resources use the shared findings and portraits rema
     assert.equal(result.errors[2].scope, "launch");
     assert.equal(result.warnings[0].id, "launch_carbox_missing");
   }, command => command === "check_missing_paths" ? { files: [], directories: [] } : false);
+});
+
+test("Launcher packlist checks use the native parent path", async () => {
+  const installs = [
+    ["/home/deck/.var/app/org.rvgl.rvmm/data/rvmm/packs/rvgl_linux/rvgl.64",
+      "/home/deck/.var/app/org.rvgl.rvmm/data/rvmm/packs"],
+    ["D:\\Games\\RVGL\\packs\\rvgl_win64\\rvgl.exe", "D:\\Games\\RVGL\\packs"]
+  ];
+  for (const [installPath, dirPath] of installs) {
+    const current = state();
+    current.app.mode = "randomizer";
+    current.setup.installPath = installPath;
+    await withNative(async calls => {
+      assert.deepEqual((await validateLaunch(current)).errors, []);
+      assert.deepEqual(calls.find(call => call.command === "check_path_writable")?.args, { dirPath });
+    });
+  }
 });
 
 test("classic launches check content without Launcher directories; Randomizer keeps its own existing checks", async () => {

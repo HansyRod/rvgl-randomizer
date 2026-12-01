@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { dirname } from "@tauri-apps/api/path";
 import { validateArchipelagoLaunch } from "./archipelagoValidators";
 
 export async function validateLaunch(state) {
@@ -63,14 +64,11 @@ export async function validateLaunch(state) {
 
   // PACKLIST_NOT_WRITABLE
   if (installPath && scanResult?.installType === "launcher") {
-    const exePath = installPath.replace(/\\/g, "/");
-    const parts = exePath.split("/");
-    // packs dir is 2 levels up from the exe: .../packs/<platform>/rvgl.exe
-    const packsDir = parts.slice(0, -2).join("\\");
-
-    const writable = await invoke("check_path_writable", {
-      dirPath: packsDir
-    }).catch(() => false);
+    // packs dir is 2 levels up from the executable: .../packs/<platform>/rvgl
+    const writable = await dirname(installPath)
+      .then(dirname)
+      .then(dirPath => invoke("check_path_writable", { dirPath }))
+      .catch(() => false);
 
     if (!writable) {
       errors.push({
