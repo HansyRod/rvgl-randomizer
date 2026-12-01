@@ -1,0 +1,21 @@
+{
+  "build": {
+    "beforeBundleCommand": "node scripts/prepare-appimage-libraries.mjs"
+  },
+  "bundle": {
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/lib/libSDL2_image-2.0.so.0": "target/appimage-libraries/libSDL2_image-2.0.so.0",
+          "/usr/share/licenses/SDL2_image/LICENSE": "target/appimage-libraries/SDL2_image.LICENSE"
+        }
+      },
+      "deb": {
+        "depends": ["libsdl2-image-2.0-0"]
+      },
+      "rpm": {
+        "depends": ["libSDL2_image-2.0.so.0()(64bit)"]
+      }
+    }
+  }
+}
