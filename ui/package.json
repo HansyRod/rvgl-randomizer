@@ -11,7 +11,7 @@
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "preview": "vite preview",
     "tauri": "tauri",
-    "release": "tauri build",
+    "release": "node scripts/release.mjs",
     "build:dll": "node scripts/build-native.mjs Debug",
     "build:dll:release": "node scripts/build-native.mjs Release",
     "build:all": "npm run build:dll:release && npm run build",
