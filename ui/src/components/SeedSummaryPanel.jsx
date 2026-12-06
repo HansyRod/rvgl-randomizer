@@ -28,7 +28,7 @@ function getStageModeLabel(modeId) {
   }
 }
 
-export default function SeedSummaryPanel({ configPath, seedMetadata, compact, mode = "randomizer" }) {
+export default function SeedSummaryPanel({ configPath, seedMetadata, compact, mode = "randomizer", showYamlOptions = true }) {
   const { state } = useAppContext();
   const { scanResult } = state.setup;
   const isArchipelago = mode === "archipelago";
@@ -116,7 +116,7 @@ export default function SeedSummaryPanel({ configPath, seedMetadata, compact, mo
 
   const filename = configPath ? getFileName(configPath) : "Preview";
 
-  // Compact Archipelago summaries hide YAML details while keeping the existing layout.
+  // Archipelago Play hides YAML details and uses the regular summary layout.
   return (
     <div className={`seed-summary-panel ${compact ? 'compact' : ''}`}>
       <div className="summary-header">
@@ -132,7 +132,7 @@ export default function SeedSummaryPanel({ configPath, seedMetadata, compact, mo
 
       <div className="summary-body">
         {isArchipelago ? (
-          <ArchipelagoSummary metadata={metadata} compact={compact} />
+          <ArchipelagoSummary metadata={metadata} showYamlOptions={showYamlOptions} />
         ) : (
           <>
         <div className="summary-section">

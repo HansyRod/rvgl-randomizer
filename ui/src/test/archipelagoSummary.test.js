@@ -4,11 +4,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-test("AP Import shows only the requested YAML summary; compact Play keeps its existing layout", async () => {
+test("AP Import shows the requested YAML summary and Play keeps its existing layout", async () => {
   const server = await createServer({ server: { middlewareMode: true, hmr: false } });
   try {
-    const { default: SeedSummaryPanel } = await server.ssrLoadModule("/src/components/SeedSummaryPanel.jsx");
-    const { AppProvider } = await server.ssrLoadModule("/src/AppProvider.jsx");
+    const { default: ImportView } = await server.ssrLoadModule("/src/import/ImportView.jsx");
+    const { default: LaunchTab } = await server.ssrLoadModule("/src/play/LaunchTab.jsx");
+    const { AppProvider, DEFAULT_STATE } = await server.ssrLoadModule("/src/AppProvider.jsx");
     const metadata = {
       slotName: "Player", profileName: "ap_test", goal: "platinum_cup",
       yamlOptions: {
@@ -18,8 +19,12 @@ test("AP Import shows only the requested YAML summary; compact Play keeps its ex
         include_mirror_time_trials: false, include_stunt_arena_stars: true, carsanity: "enabled",
       },
     };
-    const render = (seedMetadata, compact = false) => renderToStaticMarkup(createElement(AppProvider, null,
-      createElement(SeedSummaryPanel, { seedMetadata, compact, mode: "archipelago" })));
+    DEFAULT_STATE.app.mode = "archipelago";
+    DEFAULT_STATE.archipelago.import.importedFilePath = "player.rvgl.json";
+    const render = (seedMetadata, View = ImportView, props) => {
+      DEFAULT_STATE.archipelago.import.seedMetadata = seedMetadata;
+      return renderToStaticMarkup(createElement(AppProvider, null, createElement(View, props)));
+    };
     const expanded = render(metadata);
     assert.match(expanded, /LOGIC DIFFICULTY/);
     assert.match(expanded, /Standard/);
@@ -32,13 +37,12 @@ test("AP Import shows only the requested YAML summary; compact Play keeps its ex
     }
     assert.doesNotMatch(expanded, /shuffle|Starting Cars|Car Distribution/);
 
-    const compact = render(metadata, true);
-    assert.doesNotMatch(compact, /LOGIC DIFFICULTY|LOCATION POOL/);
-    assert.equal(compact, render({ ...metadata, yamlOptions: undefined }));
-    assert.doesNotMatch(compact, /seed-summary-panel compact/);
-    assert.match(compact, /PLAYER SLOT/);
-    assert.match(compact, /GOAL/);
-    assert.match(compact, /REQUIRES/);
+    const play = render(metadata, LaunchTab, { errors: [] });
+    assert.doesNotMatch(play, /LOGIC DIFFICULTY|LOCATION POOL/);
+    assert.doesNotMatch(play, /seed-summary-panel compact/);
+    assert.match(play, /PLAYER SLOT/);
+    assert.match(play, /GOAL/);
+    assert.match(play, /REQUIRES/);
 
     const missing = render({ ...metadata, yamlOptions: undefined });
     assert.doesNotMatch(missing, /LOGIC DIFFICULTY|LOCATION POOL/);

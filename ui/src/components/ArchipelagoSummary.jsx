@@ -16,7 +16,7 @@ const LOCATION_POOL_OPTIONS = [
   ["carsanity", "Carsanity"],
 ];
 
-export default function ArchipelagoSummary({ metadata, compact }) {
+export default function ArchipelagoSummary({ metadata, showYamlOptions }) {
   const yamlOptions = metadata.yamlOptions || {};
   const logicDifficulty = Object.hasOwn(LOGIC_DIFFICULTIES, yamlOptions.logic_difficulty)
     ? LOGIC_DIFFICULTIES[yamlOptions.logic_difficulty] : null;
@@ -38,13 +38,13 @@ export default function ArchipelagoSummary({ metadata, compact }) {
         <div className="section-label">GOAL</div>
         <div className="section-content">{Object.hasOwn(ARCHIPELAGO_GOALS, metadata.goal) ? ARCHIPELAGO_GOALS[metadata.goal] : "Unknown goal"}</div>
       </div>
-      {!compact && logicDifficulty && (
+      {showYamlOptions && logicDifficulty && (
         <div className="summary-section">
           <div className="section-label">LOGIC DIFFICULTY</div>
           <div className="section-content">{logicDifficulty}</div>
         </div>
       )}
-      {!compact && locationPool.length > 0 && (
+      {showYamlOptions && locationPool.length > 0 && (
         <div className="summary-section">
           <div className="section-label">LOCATION POOL</div>
           <ul className="location-pool-options">
