@@ -23,7 +23,7 @@ FnAddParticipantAndCount  Orig_AddParticipantAndCount  = nullptr;
 FnUpdateRacePositions     Orig_UpdateRacePositions     = nullptr;
 
 // ----------------------------------------------------------------------------
-// Detour functions — registered in HookManager.cpp → RegisterHooks().
+// Detour functions — registered in HookManager.cpp.
 // ----------------------------------------------------------------------------
 void Hook_DrawPostRaceLeaderboard() {
 

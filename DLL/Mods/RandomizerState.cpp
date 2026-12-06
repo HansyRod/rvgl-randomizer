@@ -14,12 +14,14 @@ ConfigData* GetActiveConfig() {
 
 bool IsThirtyCarModeEnabled() {
     const ConfigData* config = GetActiveConfig();
-    return config != nullptr && config->global_options.enable_30_car_mode;
+    return GetRandomizerContext().config.qolMode ||
+        (config != nullptr && config->global_options.enable_30_car_mode);
 }
 
 bool IsKnockoutModeEnabled() {
     const ConfigData* config = GetActiveConfig();
-    return config != nullptr && config->global_options.enable_knockout_mode;
+    return GetRandomizerContext().config.qolMode ||
+        (config != nullptr && config->global_options.enable_knockout_mode);
 }
 
 } // namespace Randomizer

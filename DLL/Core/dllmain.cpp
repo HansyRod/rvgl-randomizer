@@ -31,8 +31,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
 
         Logger::Init(hModule);
         NativePatches::InstallAll();
-        HookManager::InstallAll();
         Randomizer::Initialize();
+        HookManager::InstallAll();
         break;
 
     case DLL_PROCESS_DETACH:

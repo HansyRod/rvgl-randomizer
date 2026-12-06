@@ -3,6 +3,7 @@
 #include "Addresses.h"
 #include "CarHooks.h"
 #include "TrackHooks.h"
+#include "RandomizerState.h"
 #include "CupHooks.h"
 #include "ProfileHooks.h"
 #include "ProgressTableHooks.h"
@@ -102,7 +103,190 @@ bool HookManager::Add(uintptr_t target, void* detour, void** original, const cha
 //     See CallLogger.h for the float-param caveat.
 // ============================================================================
 
-static void RegisterHooks() {
+static void RegisterCommonHooks() {
+    // --- Startup and window mode ---
+    HookManager::Add(
+        AbsFromRva(RVA_MAIN_GAME_LOOP),
+        reinterpret_cast<void*>(Randomizer::Hook_MainGameLoop),
+        reinterpret_cast<void**>(&Randomizer::Orig_MainGameLoop),
+        "MainGameLoop"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_APPLY_WINDOW_MODE),
+        reinterpret_cast<void*>(Randomizer::Hook_ApplyWindowMode),
+        reinterpret_cast<void**>(&Randomizer::Orig_ApplyWindowMode),
+        "ApplyWindowMode"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_BUILD_VIDEO_SETTINGS_MENU),
+        reinterpret_cast<void*>(Randomizer::Hook_BuildVideoSettingsMenu),
+        reinterpret_cast<void**>(&Randomizer::Orig_BuildVideoSettingsMenu),
+        "BuildVideoSettingsMenu"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_DRAW_MENU_ROW),
+        reinterpret_cast<void*>(Randomizer::Hook_DrawWindowModeMenuRow),
+        reinterpret_cast<void**>(&Randomizer::Orig_DrawWindowModeMenuRow),
+        "DrawWindowModeMenuRow"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_SDL_MINIMIZE_WINDOW),
+        reinterpret_cast<void*>(Randomizer::Hook_MinimizeGameWindow),
+        reinterpret_cast<void**>(&Randomizer::Orig_MinimizeGameWindow),
+        "MinimizeGameWindow"
+    );
+
+    // --- Profile settings ---
+    HookManager::Add(
+        AbsFromRva(RVA_LOAD_SETTINGS_FROM_INI),
+        reinterpret_cast<void*>(Randomizer::Hook_LoadSettingsFromIni),
+        reinterpret_cast<void**>(&Randomizer::Orig_LoadSettingsFromIni),
+        "LoadSettingsFromIni"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_INI_SAVE_PROFILE),
+        reinterpret_cast<void*>(Randomizer::Hook_Ini_SaveProfile),
+        reinterpret_cast<void**>(&Randomizer::Orig_Ini_SaveProfile),
+        "Ini_SaveProfile"
+    );
+
+    // The extended Progress Table uses the original championship tier check.
+    HookManager::Add(
+        AbsFromRva(RVA_CHECK_IF_TIER_CHAMPIONSHIP_WON),
+        reinterpret_cast<void*>(Randomizer::Hook_CheckIfTierChampionshipWon),
+        reinterpret_cast<void**>(&Randomizer::Orig_CheckIfTierChampionshipWon),
+        "CheckIfTierChampionshipWon"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_DRAW_PROGRESS_TABLE),
+        reinterpret_cast<void*>(Randomizer::Hook_DrawProgressTable),
+        reinterpret_cast<void**>(&Randomizer::Orig_DrawProgressTable),
+        "DrawProgressTable"
+    );
+
+    // --- Race and menu features ---
+    HookManager::Add(
+        AbsFromRva(RVA_DRAW_POST_RACE_LEADERBOARD),
+        reinterpret_cast<void*>(Randomizer::Hook_DrawPostRaceLeaderboard),
+        reinterpret_cast<void**>(&Randomizer::Orig_DrawPostRaceLeaderboard),
+        "DrawPostRaceLeaderboard"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_RACE_TEARDOWN_AND_SAVE),
+        reinterpret_cast<void*>(Randomizer::Hook_Race_TeardownAndSave),
+        reinterpret_cast<void**>(&Randomizer::Orig_Race_TeardownAndSave),
+        "Race_TeardownAndSave"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_ENGINE_UPDATE_RACE_PROGRESS),
+        reinterpret_cast<void*>(Randomizer::Hook_Engine_UpdateRaceProgress),
+        reinterpret_cast<void**>(&Randomizer::Orig_Engine_UpdateRaceProgress),
+        "Engine_UpdateRaceProgress"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_BUILD_START_RACE_MENU),
+        reinterpret_cast<void*>(Randomizer::Hook_BuildStartRaceMenu),
+        reinterpret_cast<void**>(&Randomizer::Orig_BuildStartRaceMenu),
+        "BuildStartRaceMenu"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_BUILD_OPTIONS_MENU),
+        reinterpret_cast<void*>(Randomizer::Hook_BuildOptionsMenu),
+        reinterpret_cast<void**>(&Randomizer::Orig_BuildOptionsMenu),
+        "BuildOptionsMenu"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_BUILD_GAME_SETTINGS_MENU),
+        reinterpret_cast<void*>(Randomizer::Hook_BuildGameSettingsMenu),
+        reinterpret_cast<void**>(&Randomizer::Orig_BuildGameSettingsMenu),
+        "BuildGameSettingsMenu"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_DRAW_PRE_RACE_SUMMARY),
+        reinterpret_cast<void*>(Randomizer::Hook_DrawPreRaceSummary),
+        reinterpret_cast<void**>(&Randomizer::Orig_DrawPreRaceSummary),
+        "DrawPreRaceSummary"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_HANDLE_OPTIONS_MENU_ACTION),
+        reinterpret_cast<void*>(Randomizer::Hook_HandleOptionsMenuAction),
+        reinterpret_cast<void**>(&Randomizer::Orig_HandleOptionsMenuAction),
+        "HandleOptionsMenuAction"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_HANDLE_START_RACE_MENU_ACTION),
+        reinterpret_cast<void*>(Randomizer::Hook_HandleStartRaceMenuAction),
+        reinterpret_cast<void**>(&Randomizer::Orig_HandleStartRaceMenuAction),
+        "HandleStartRaceMenuAction"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_RACE_SESSION_SETUP),
+        reinterpret_cast<void*>(Randomizer::Hook_RaceSessionSetup),
+        reinterpret_cast<void**>(&Randomizer::Orig_RaceSessionSetup),
+        "RaceSessionSetup"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_BUILD_IN_RACE_MENU),
+        reinterpret_cast<void*>(Randomizer::Hook_BuildInRaceMenu),
+        reinterpret_cast<void**>(&Randomizer::Orig_BuildInRaceMenu),
+        "BuildInRaceMenu"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_HANDLE_IN_RACE_MENU_ACTION),
+        reinterpret_cast<void*>(Randomizer::Hook_HandleInRaceMenuAction),
+        reinterpret_cast<void**>(&Randomizer::Orig_HandleInRaceMenuAction),
+        "HandleInRaceMenuAction"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_SETUP_ALL_RACE_CARS),
+        reinterpret_cast<void*>(Randomizer::Hook_SetupAllRaceCars),
+        reinterpret_cast<void**>(&Randomizer::Orig_SetupAllRaceCars),
+        "SetupAllRaceCars"
+    );
+
+    // Restart With Car calls the original car picker to rebuild the native roster.
+    HookManager::Add(
+        AbsFromRva(RVA_RANDOMIZE_CAR_PICKS),
+        reinterpret_cast<void*>(Randomizer::Hook_RandomizeCarPicks),
+        reinterpret_cast<void**>(&Randomizer::Orig_RandomizeCarPicks),
+        "RandomizeCarPicks"
+    );
+
+    HookManager::Add(
+        AbsFromRva(RVA_ASSIGN_START_POSITIONS),
+        reinterpret_cast<void*>(Randomizer::Hook_AssignStartPositions),
+        reinterpret_cast<void**>(&Randomizer::Orig_AssignStartPositions),
+        "AssignStartPositions"
+    );
+
+    // Extended races and restarts call the original participant allocator.
+    HookManager::Add(
+        AbsFromRva(RVA_ADD_PARTICIPANT_AND_COUNT),
+        reinterpret_cast<void*>(Randomizer::Hook_AddParticipantAndCount),
+        reinterpret_cast<void**>(&Randomizer::Orig_AddParticipantAndCount),
+        "AddParticipantAndCount"
+    );
+}
+
+static void RegisterRandomizerHooks() {
 
     // ------------------------------------------------------------------
     // 1. Typed hooks — mod logic lives in the corresponding Mods/ file
@@ -138,41 +322,6 @@ static void RegisterHooks() {
         reinterpret_cast<void*>(Randomizer::Hook_ProcessSDLEvents),
         reinterpret_cast<void**>(&Randomizer::Orig_ProcessSDLEvents),
         "ProcessSDLEvents"
-    );
-    HookManager::Add(
-        AbsFromRva(RVA_MAIN_GAME_LOOP),
-        reinterpret_cast<void*>(Randomizer::Hook_MainGameLoop),
-        reinterpret_cast<void**>(&Randomizer::Orig_MainGameLoop),
-        "MainGameLoop"
-    );
-
-    // --- Window mode ---
-    HookManager::Add(
-        AbsFromRva(RVA_APPLY_WINDOW_MODE),
-        reinterpret_cast<void*>(Randomizer::Hook_ApplyWindowMode),
-        reinterpret_cast<void**>(&Randomizer::Orig_ApplyWindowMode),
-        "ApplyWindowMode"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_BUILD_VIDEO_SETTINGS_MENU),
-        reinterpret_cast<void*>(Randomizer::Hook_BuildVideoSettingsMenu),
-        reinterpret_cast<void**>(&Randomizer::Orig_BuildVideoSettingsMenu),
-        "BuildVideoSettingsMenu"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_DRAW_MENU_ROW),
-        reinterpret_cast<void*>(Randomizer::Hook_DrawWindowModeMenuRow),
-        reinterpret_cast<void**>(&Randomizer::Orig_DrawWindowModeMenuRow),
-        "DrawWindowModeMenuRow"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_SDL_MINIMIZE_WINDOW),
-        reinterpret_cast<void*>(Randomizer::Hook_MinimizeGameWindow),
-        reinterpret_cast<void**>(&Randomizer::Orig_MinimizeGameWindow),
-        "MinimizeGameWindow"
     );
 
     // --- Car system ---
@@ -225,6 +374,7 @@ static void RegisterHooks() {
         "LoadTextureByName"
     );
 
+    // --- Track pools ---
     HookManager::Add(
         AbsFromRva(RVA_LOAD_VANILLA_TRACKS),
         reinterpret_cast<void*>(Randomizer::Hook_LoadVanillaTracks),
@@ -296,31 +446,10 @@ static void RegisterHooks() {
     );
 
     HookManager::Add(
-        AbsFromRva(RVA_LOAD_SETTINGS_FROM_INI),
-        reinterpret_cast<void*>(Randomizer::Hook_LoadSettingsFromIni),
-        reinterpret_cast<void**>(&Randomizer::Orig_LoadSettingsFromIni),
-        "LoadSettingsFromIni"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_INI_SAVE_PROFILE),
-        reinterpret_cast<void*>(Randomizer::Hook_Ini_SaveProfile),
-        reinterpret_cast<void**>(&Randomizer::Orig_Ini_SaveProfile),
-        "Ini_SaveProfile"
-    );
-
-    HookManager::Add(
         AbsFromRva(RVA_TRACK_APPLY_CUSTOM_UNLOCK),
         reinterpret_cast<void*>(Randomizer::Hook_Track_ApplyCustomUnlock),
         reinterpret_cast<void**>(&Randomizer::Orig_Track_ApplyCustomUnlock),
         "Track_ApplyCustomUnlock"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_CHECK_IF_TIER_CHAMPIONSHIP_WON),
-        reinterpret_cast<void*>(Randomizer::Hook_CheckIfTierChampionshipWon),
-        reinterpret_cast<void**>(&Randomizer::Orig_CheckIfTierChampionshipWon),
-        "CheckIfTierChampionshipWon"
     );
 
     HookManager::Add(
@@ -380,13 +509,6 @@ static void RegisterHooks() {
     );
 
     HookManager::Add(
-        AbsFromRva(RVA_DRAW_POST_RACE_LEADERBOARD),
-        reinterpret_cast<void*>(Randomizer::Hook_DrawPostRaceLeaderboard),
-        reinterpret_cast<void**>(&Randomizer::Orig_DrawPostRaceLeaderboard),
-        "DrawPostRaceLeaderboard"
-    );
-
-    HookManager::Add(
         AbsFromRva(RVA_UPDATE_TIME_TRIAL_LEADERBOARDS),
         reinterpret_cast<void*>(Randomizer::Hook_UpdateTimeTrialLeaderboards),
         reinterpret_cast<void**>(&Randomizer::Orig_UpdateTimeTrialLeaderboards),
@@ -394,24 +516,10 @@ static void RegisterHooks() {
     );
 
     HookManager::Add(
-        AbsFromRva(RVA_RACE_TEARDOWN_AND_SAVE),
-        reinterpret_cast<void*>(Randomizer::Hook_Race_TeardownAndSave),
-        reinterpret_cast<void**>(&Randomizer::Orig_Race_TeardownAndSave),
-        "Race_TeardownAndSave"
-    );
-
-    HookManager::Add(
         AbsFromRva(RVA_PICKUP_COLLECT_PROGRESS_OBJECT),
         reinterpret_cast<void*>(Randomizer::Hook_Pickup_CollectProgressObject),
         reinterpret_cast<void**>(&Randomizer::Orig_Pickup_CollectProgressObject),
         "Pickup_CollectProgressObject"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_ENGINE_UPDATE_RACE_PROGRESS),
-        reinterpret_cast<void*>(Randomizer::Hook_Engine_UpdateRaceProgress),
-        reinterpret_cast<void**>(&Randomizer::Orig_Engine_UpdateRaceProgress),
-        "Engine_UpdateRaceProgress"
     );
 
     HookManager::Add(
@@ -450,20 +558,6 @@ static void RegisterHooks() {
     );
 
     HookManager::Add(
-        AbsFromRva(RVA_DRAW_PROGRESS_TABLE),
-        reinterpret_cast<void*>(Randomizer::Hook_DrawProgressTable),
-        reinterpret_cast<void**>(&Randomizer::Orig_DrawProgressTable),
-        "DrawProgressTable"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_BUILD_START_RACE_MENU),
-        reinterpret_cast<void*>(Randomizer::Hook_BuildStartRaceMenu),
-        reinterpret_cast<void**>(&Randomizer::Orig_BuildStartRaceMenu),
-        "BuildStartRaceMenu"
-    );
-
-    HookManager::Add(
         AbsFromRva(RVA_BUILD_MAIN_MENU),
         reinterpret_cast<void*>(Randomizer::Hook_BuildMainMenu),
         reinterpret_cast<void**>(&Randomizer::Orig_BuildMainMenu),
@@ -475,90 +569,6 @@ static void RegisterHooks() {
         reinterpret_cast<void*>(Randomizer::Hook_HandleMainMenuAction),
         reinterpret_cast<void**>(&Randomizer::Orig_HandleMainMenuAction),
         "HandleMainMenuAction"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_BUILD_OPTIONS_MENU),
-        reinterpret_cast<void*>(Randomizer::Hook_BuildOptionsMenu),
-        reinterpret_cast<void**>(&Randomizer::Orig_BuildOptionsMenu),
-        "BuildOptionsMenu"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_BUILD_GAME_SETTINGS_MENU),
-        reinterpret_cast<void*>(Randomizer::Hook_BuildGameSettingsMenu),
-        reinterpret_cast<void**>(&Randomizer::Orig_BuildGameSettingsMenu),
-        "BuildGameSettingsMenu"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_DRAW_PRE_RACE_SUMMARY),
-        reinterpret_cast<void*>(Randomizer::Hook_DrawPreRaceSummary),
-        reinterpret_cast<void**>(&Randomizer::Orig_DrawPreRaceSummary),
-        "DrawPreRaceSummary"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_HANDLE_OPTIONS_MENU_ACTION),
-        reinterpret_cast<void*>(Randomizer::Hook_HandleOptionsMenuAction),
-        reinterpret_cast<void**>(&Randomizer::Orig_HandleOptionsMenuAction),
-        "HandleOptionsMenuAction"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_HANDLE_START_RACE_MENU_ACTION),
-        reinterpret_cast<void*>(Randomizer::Hook_HandleStartRaceMenuAction),
-        reinterpret_cast<void**>(&Randomizer::Orig_HandleStartRaceMenuAction),
-        "HandleStartRaceMenuAction"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_RACE_SESSION_SETUP),
-        reinterpret_cast<void*>(Randomizer::Hook_RaceSessionSetup),
-        reinterpret_cast<void**>(&Randomizer::Orig_RaceSessionSetup),
-        "RaceSessionSetup"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_BUILD_IN_RACE_MENU),
-        reinterpret_cast<void*>(Randomizer::Hook_BuildInRaceMenu),
-        reinterpret_cast<void**>(&Randomizer::Orig_BuildInRaceMenu),
-        "BuildInRaceMenu"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_HANDLE_IN_RACE_MENU_ACTION),
-        reinterpret_cast<void*>(Randomizer::Hook_HandleInRaceMenuAction),
-        reinterpret_cast<void**>(&Randomizer::Orig_HandleInRaceMenuAction),
-        "HandleInRaceMenuAction"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_SETUP_ALL_RACE_CARS),
-        reinterpret_cast<void*>(Randomizer::Hook_SetupAllRaceCars),
-        reinterpret_cast<void**>(&Randomizer::Orig_SetupAllRaceCars),
-        "SetupAllRaceCars"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_RANDOMIZE_CAR_PICKS),
-        reinterpret_cast<void*>(Randomizer::Hook_RandomizeCarPicks),
-        reinterpret_cast<void**>(&Randomizer::Orig_RandomizeCarPicks),
-        "RandomizeCarPicks"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_ASSIGN_START_POSITIONS),
-        reinterpret_cast<void*>(Randomizer::Hook_AssignStartPositions),
-        reinterpret_cast<void**>(&Randomizer::Orig_AssignStartPositions),
-        "AssignStartPositions"
-    );
-
-    HookManager::Add(
-        AbsFromRva(RVA_ADD_PARTICIPANT_AND_COUNT),
-        reinterpret_cast<void*>(Randomizer::Hook_AddParticipantAndCount),
-        reinterpret_cast<void**>(&Randomizer::Orig_AddParticipantAndCount),
-        "AddParticipantAndCount"
     );
 
     HookManager::Add(
@@ -682,7 +692,10 @@ bool HookManager::InstallAll() {
     }
 
     g_minHookInitialized = true;
-    RegisterHooks();
+    RegisterCommonHooks();
+    if (!Randomizer::GetRandomizerContext().config.qolMode) {
+        RegisterRandomizerHooks();
+    }
 
     // Report overall result but don't treat individual hook failures as fatal —
     // a partially-working mod is more useful than a mod that refuses to run.

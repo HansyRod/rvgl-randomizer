@@ -13,7 +13,8 @@
 // To add a new hook:
 //   1. Define your detour and original function pointer in your mod file
 //      under Mods/ (e.g. Randomizer.cpp).
-//   2. Add one HookManager::Add() call in RegisterHooks() in HookManager.cpp.
+//   2. Add one HookManager::Add() call in RegisterCommonHooks() or
+//      RegisterRandomizerHooks() in HookManager.cpp.
 //   Nothing else needs to change.
 // ============================================================================
 

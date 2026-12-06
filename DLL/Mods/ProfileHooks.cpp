@@ -605,13 +605,15 @@ void Hook_Profile_LoadAndReset(char* profileName) {
 void Hook_LoadSettingsFromIni(char* profileName) {
 
     RandomizerContext& ctx = GetRandomizerContext();
-    bool useCupDC = ctx.config.useCupDC;
 
     Orig_LoadSettingsFromIni(profileName);
 
     // Set CupDC flag according to the config info.
-    bool* cupDCFlag = reinterpret_cast<bool*>(AbsFromRva(RVA_CUP_DC));
-    *cupDCFlag = useCupDC;
+    if (!ctx.config.qolMode) {
+        bool useCupDC = ctx.config.useCupDC;
+        bool* cupDCFlag = reinterpret_cast<bool*>(AbsFromRva(RVA_CUP_DC));
+        *cupDCFlag = useCupDC;
+    }
 
     // Sync our cars per race count with the stored cars per race
     int nCars = *reinterpret_cast<int*>(AbsFromRva(RVA_SETTINGS_NCARS));
