@@ -19,7 +19,7 @@ export const MODES = [
   },
   {
     id: "qol",
-    label: "QoL",
+    label: "Enhanced",
     icon: new URL("../assets/QoL.png", import.meta.url).href,
     desc: "The regular RVGL experience, enhanced.",
     details: "Play with access to extra modes and quality of life improvements."
