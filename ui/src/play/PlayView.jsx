@@ -9,14 +9,19 @@ export default function PlayView({ errors }) {
   const { app, setup: { scanResult } } = state;
   const isLauncher = scanResult?.installType === "launcher";
   const isArchipelago = app.mode === "archipelago";
+  const isRandomizer = app.mode === "randomizer";
+  const isQol = app.mode === "qol";
 
   return (
     <div className="play-view">
       {(isLauncher || isArchipelago) && (
         <p className="tab-description play-view-description">
-          {isArchipelago
-            ? "Launch RVGL, then open Archipelago in the main menu to connect to your server. To resume, use the same run and RVGL installation."
-            : "Configure which content packs are loaded when the randomized game launches."}
+          { isArchipelago &&
+            "Launch RVGL, then open Archipelago in the main menu to connect to your server. To resume, use the same run and RVGL installation."}
+          { isRandomizer &&
+            "Configure which content packs are loaded when the randomized game launches." }
+          { isQol &&
+            "Choose extra packs to load alongside the content selected in Setup." }
         </p>
       )}
 

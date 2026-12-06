@@ -15,6 +15,7 @@ export default function InstallPanel({ scanInstall }) {
   const { isScanning, isFetchingPack } = app;
   const { installPath, scanResult, installError } = setup;
   const isArchipelago = app.mode === "archipelago";
+  const isQol = app.mode === "qol";
   const installHistory = setup.installHistory || [];
   const [failedPath, setFailedPath] = useState("");
 
@@ -181,7 +182,7 @@ export default function InstallPanel({ scanInstall }) {
           <div className="setup-section pack-list-box">
             <h3 className="setup-section-title">Cars</h3>
             <p className="setup-hint">
-              Choose which packs contribute cars to the randomization pool.
+              {isQol ? "Choose car packs to load in RVGL." : "Choose which packs contribute cars to the randomization pool."}
             </p>
             <div className="pack-list">
               {(scanResult.contentPacks || []).map((pack, i) => {
@@ -209,7 +210,7 @@ export default function InstallPanel({ scanInstall }) {
           <div className="setup-section pack-list-box">
             <h3 className="setup-section-title">Tracks</h3>
             <p className="setup-hint">
-              Choose which packs contribute tracks to the randomization pool.
+              {isQol ? "Choose track packs to load in RVGL." : "Choose which packs contribute tracks to the randomization pool."}
             </p>
             <div className="pack-list">
               {(scanResult.contentPacks || []).map((pack, i) => {

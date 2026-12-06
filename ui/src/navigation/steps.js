@@ -17,6 +17,13 @@ export const MODES = [
       label: "Archipelago-RVGL project on GitHub ↗",
     },
   },
+  {
+    id: "qol",
+    label: "QoL",
+    icon: new URL("../assets/QoL.png", import.meta.url).href,
+    desc: "The regular RVGL experience, enhanced.",
+    details: "Play with access to extra modes and quality of life improvements."
+  },
 ];
 
 export const STEP_DEFINITIONS = {
@@ -36,8 +43,12 @@ export function getSteps(mode) {
   const ids = ["mode", "setup"];
   if (mode === "randomizer") {
     ids.push("configure", "generate", "play");
-  } else if (mode === "archipelago") {
+  }
+  else if (mode === "archipelago") {
     ids.push("import", "play");
+  }
+  else if (mode === "qol") {
+    ids.push("play");
   }
   return ids.map(id => STEP_DEFINITIONS[id]);
 }
@@ -64,7 +75,9 @@ export function canNavigateToStep(state, stepId) {
     if (mode === "archipelago") {
       return Boolean(state.archipelago?.import?.importedFilePath);
     }
-    return Boolean(state.generate?.generatedFilePath);
+    else if (mode === "randomizer") {
+      return Boolean(state.generate?.generatedFilePath);
+    }
   }
   return true;
 }

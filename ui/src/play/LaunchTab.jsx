@@ -12,13 +12,14 @@ export default function LaunchTab({errors}) {
   // Destructure categories
   const { app, setup, generate, play, archipelago } = state;
   const isArchipelago = app.mode === "archipelago";
+  const isQol = app.mode === "qol";
   
   // Destructure individual variables
   const { installPath, scanResult } = setup;
   const { generatedFilePath, profileName } = generate;
   const { extraArgs, extraPacks, runningPid } = play;
   const { importedFilePath, seedMetadata } = archipelago.import;
-  const configPath = isArchipelago ? importedFilePath : generatedFilePath;
+  const configPath = isQol ? null : (isArchipelago ? importedFilePath : generatedFilePath);
   const launchProfileName = isArchipelago ? seedMetadata?.profileName : profileName;
 
   const [launchStatus, setLaunchStatus] = useState("");
@@ -99,20 +100,22 @@ export default function LaunchTab({errors}) {
           <small style={{ color: "var(--text-secondary)" }}>These flags are passed directly to rvgl.exe.</small>
         </div>
 
-        <div style={{ marginTop: "1.5rem" }}>
-          {!configPath ? (
-            <div style={{ padding: "1rem", backgroundColor: "var(--bg-secondary)", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
-              <p style={{ color: "var(--error-color, #c0392b)", margin: 0 }}>
-                {isArchipelago ? "⚠ Import an Archipelago file first (see Import)." : "⚠ You must Generate or Load an instance file first (see Randomize tab)."}
-              </p>
-            </div>
-          ) : (
-            <>
-              <h3 style={{ marginTop: 0, marginBottom: "0.75rem" }}>Launch Summary</h3>
-              <SeedSummaryPanel configPath={configPath} seedMetadata={isArchipelago ? seedMetadata : undefined} mode={app.mode} compact />
-            </>
-          )}
-        </div>
+        {!isQol && (
+          <div style={{ marginTop: "1.5rem" }}>
+            {!configPath ? (
+              <div style={{ padding: "1rem", backgroundColor: "var(--bg-secondary)", borderRadius: "8px", border: "1px solid var(--border-color)" }}>
+                <p style={{ color: "var(--error-color, #c0392b)", margin: 0 }}>
+                  {isArchipelago ? "⚠ Import an Archipelago file first (see Import)." : "⚠ You must Generate or Load an instance file first (see Randomize tab)."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <h3 style={{ marginTop: 0, marginBottom: "0.75rem" }}>Launch Summary</h3>
+                <SeedSummaryPanel configPath={configPath} seedMetadata={isArchipelago ? seedMetadata : undefined} mode={app.mode} compact />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

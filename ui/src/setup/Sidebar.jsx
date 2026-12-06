@@ -108,7 +108,7 @@ export default function Sidebar() {
     <div className="sidebar">
       <h3 className="sidebar-title">Content Packs</h3>
       <div style={{ fontSize: "0.8rem", color: "var(--text-secondary)", marginBottom: "0.8rem", fontStyle: "italic" }}>
-        Packs included in randomization:
+        {app.mode === "qol" ? "Packs selected for launch:" : "Packs included in randomization:"}
       </div>
 
       {refreshNotice && (

@@ -182,3 +182,28 @@ test("classic launches check content without Launcher directories; Randomizer ke
     assert.equal(calls.some(call => call.command === "check_missing_paths"), false);
   });
 });
+
+test("QoL launch validation checks shared launch resources and Launcher packlist permissions", async () => {
+  const current = state();
+  current.app.mode = "qol";
+  current.generate.seedContext = { setup: { requiredPacks: ["absent"] } };
+  for (const installType of ["classic", "launcher"]) {
+    current.setup.scanResult.installType = installType;
+    const expectedErrors = ["launch_executable_missing", "launch_dll_missing"];
+    const expectedCalls = [
+      { command: "check_file_exists", args: { filePath: current.setup.installPath } },
+      { command: "check_dll_exists", args: {} },
+      { command: "check_carbox_assets_exist", args: { executablePath: current.setup.installPath } },
+    ];
+    if (installType === "launcher") {
+      expectedErrors.push("launch_packlist_not_writable");
+      expectedCalls.push({ command: "check_path_writable", args: { dirPath: "D:\\RVGL\\packs" } });
+    }
+    await withNative(async calls => {
+      const { errors, warnings } = await validateLaunch(current);
+      assert.deepEqual(errors.map(issue => issue.id), expectedErrors);
+      assert.deepEqual(warnings.map(issue => issue.id), ["launch_carbox_missing"]);
+      assert.deepEqual(calls, expectedCalls);
+    }, () => false);
+  }
+});

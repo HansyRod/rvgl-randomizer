@@ -8,7 +8,7 @@ export default function TracksTab() {
   
   return (
     <>
-      {app.mode === "randomizer" && scanResult.installType === "launcher" && (
+      {app.mode !== "archipelago" && scanResult.installType === "launcher" && (
           <Sidebar />
       )}      
       <MainContent />

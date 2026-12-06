@@ -12,7 +12,7 @@ export async function validateLaunch(state) {
   const warnings = [];
 
   // CONFIG_FILE_MISSING
-  if (configPath) {
+  if (mode !== "qol" && configPath) {
     const exists = await invoke("check_file_exists", {
       filePath: configPath
     }).catch(() => false);

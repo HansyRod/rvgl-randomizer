@@ -24,8 +24,8 @@
 .mode-cards {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
-  /* Shared title, spacer, summary, details, spacer and footer rows align both cards. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  /* Shared title, spacer, summary, details, spacer and footer rows align the cards. */
   grid-auto-rows: auto 1fr auto auto 1fr auto;
   column-gap: var(--mode-spacing);
   row-gap: 1.25rem;

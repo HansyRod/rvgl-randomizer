@@ -28,14 +28,18 @@ test("each mode has its own route and rejects steps from the other route", () =>
     ["mode", "setup", "configure", "generate", "play"]);
   assert.deepEqual(getSteps("archipelago").map(step => step.id),
     ["mode", "setup", "import", "play"]);
+  assert.deepEqual(getSteps("qol").map(step => step.label), ["Mode", "Setup", "Play"]);
   assert.equal(canNavigateToStep(makeState("randomizer"), "import"), false);
   for (const step of ["configure", "generate", "unknown"]) {
     assert.equal(canNavigateToStep(makeState("archipelago"), step), false);
   }
+  for (const step of ["configure", "generate", "import"]) {
+    assert.equal(canNavigateToStep(makeState("qol"), step), false);
+  }
 });
 
 test("Setup is accessible after selection while later steps require an installation and scan", () => {
-  for (const mode of ["randomizer", "archipelago"]) {
+  for (const mode of ["randomizer", "archipelago", "qol"]) {
     for (const setup of [{}, { installPath: "rvgl.exe" }, { scanResult: {} }]) {
       const state = makeState(mode, { setup });
       assert.equal(canNavigateToStep(state, "setup"), true);
@@ -45,6 +49,14 @@ test("Setup is accessible after selection while later steps require an installat
       }
     }
   }
+});
+
+test("QoL can reach Play with a valid installation and no seed", () => {
+  const state = makeState("qol");
+  assert.equal(state.generate.generatedFilePath, "");
+  assert.equal(state.archipelago.import.importedFilePath, "");
+  assert.equal(canNavigateToStep(state, "play"), true);
+  assert.equal(getAccessibleStep(state, "play"), "play");
 });
 
 test("Randomizer Play requires its own file and does not use an AP selection", () => {
@@ -93,8 +105,8 @@ test("legacy cache migration selects Randomizer and preserves its saved screen a
   assert.deepEqual(legacy, before);
 });
 
-test("valid cached routes restore their screens without changing either mode's run state", () => {
-  for (const mode of ["randomizer", "archipelago"]) {
+test("valid cached routes restore their screens and preserve saved runs", () => {
+  for (const mode of ["randomizer", "archipelago", "qol"]) {
     const state = makeState(mode);
     state.generate.generatedFilePath = "normal.json";
     state.play.extraArgs = "-window";
