@@ -42,15 +42,18 @@ test("both summaries show generation time; History has a separate date-only chip
     const legacy = renderSummary({ ...metadata, generatedAt: undefined }, "randomizer");
     assert.ok(legacy.includes(`Generated: ${formatSeedDate(legacyDate)}`));
     const html = renderToStaticMarkup(createElement(HistoryPanel, {
-      title: "History", items: [{ path: "current.json", generatedAt }, { path: "older.json" }],
+      title: "History", items: [{ path: "older.json" }, { path: "current.json", generatedAt }],
       activeKey: "current.json", getKey: item => item.path, getPrimaryText: item => item.path,
       getBadgeLabel: () => "Player", actionLabel: "Load", onAction() {}, onRemove() {}, summaryLabel: "runs",
     }));
     assert.ok(html.includes(`class="install-badge badge-date">${formatSeedDate(generatedAt, false)}</span>`));
     assert.equal((html.match(/badge-date/g) || []).length, 1);
     assert.match(html, />Player<\/span>/);
-    assert.match(html, />Loaded<\/span>/);
-    assert.ok(html.indexOf('>Loaded</span>') < html.indexOf('>current.json</span>'));
+    const rows = html.match(/<div class="install-history-details">.*?<\/div>/gs) || [];
+    assert.equal(rows.length, 2);
+    const loadedRows = rows.filter(row => row.includes(">Loaded</span>"));
+    assert.equal(loadedRows.length, 1);
+    assert.match(loadedRows[0], />current\.json<\/span>/);
     assert.doesNotMatch(html, /Unknown date/);
   } finally {
     await server.close();
