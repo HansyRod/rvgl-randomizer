@@ -18,6 +18,7 @@ constexpr int randomizerMaxCarCount = 30;
 struct ConfigState {
     // Global or class-member variable to hold the active configuration
     std::optional<ConfigData> activeConfig;
+    bool qolMode = false;
     bool useCupDC = true;
 };
 

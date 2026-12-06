@@ -2,6 +2,8 @@
 #include "ConfigManager.h"
 #include "RandomizerState.h"
 #include "ArchipelagoClient.h"
+#include <cstdlib>
+#include <cstring>
 
 // Move startup/config work into RandomizerInit.h/.cpp:
 // Keep Initialize() here.
@@ -15,6 +17,13 @@ void Initialize() {
     RandomizerContext& ctx = GetRandomizerContext();
 
     Logger::TimestampLogf("[Randomizer] Initializing Randomizer module...");
+
+    const char* qolMode = std::getenv("RVGL_RANDOMIZER_QOL_MODE");
+    ctx.config.qolMode = qolMode != nullptr && std::strcmp(qolMode, "true") == 0;
+    if (ctx.config.qolMode) {
+        Logger::TimestampLogf("[Randomizer] QoL mode enabled. Skipping seed configuration.");
+        return;
+    }
 
     // 1. Attempt to load the configuration file
     // File path is provided by environment variable passed from the Rust module

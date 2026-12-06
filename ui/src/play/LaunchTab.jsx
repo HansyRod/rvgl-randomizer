@@ -20,7 +20,7 @@ export default function LaunchTab({errors}) {
   const { extraArgs, extraPacks, runningPid } = play;
   const { importedFilePath, seedMetadata } = archipelago.import;
   const configPath = isQol ? null : (isArchipelago ? importedFilePath : generatedFilePath);
-  const launchProfileName = isArchipelago ? seedMetadata?.profileName : profileName;
+  const launchProfileName = isQol ? null : (isArchipelago ? seedMetadata?.profileName : profileName);
 
   const [launchStatus, setLaunchStatus] = useState("");
   const [isLaunching, setIsLaunching] = useState(false);
@@ -47,6 +47,7 @@ export default function LaunchTab({errors}) {
       const result = await invoke("launch_game", {
         rvglExePath: installPath,
         extraArgs: extraArgs,
+        launchMode: app.mode,
         configPath: configPath,
         packlist: packlist,
         profileName: launchProfileName
@@ -62,7 +63,8 @@ export default function LaunchTab({errors}) {
     }
   };
 
-  const isLaunchBtnDisabled = !configPath || !launchProfileName || isLaunching || errors.length > 0
+  const isLaunchBtnDisabled = isLaunching || errors.length > 0
+    || (!isQol && (!configPath || !launchProfileName))
     || (isArchipelago && (app.isScanning || !archipelago.setup.scanResult));
 
   return (

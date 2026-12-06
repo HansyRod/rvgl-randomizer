@@ -7,7 +7,7 @@
 // technique, then resumes the game.
 // ============================================================================
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::ffi::CString;
 use std::path::Path;
 use tauri::{Manager};
@@ -36,6 +36,14 @@ use windows::core::{PCSTR, PSTR};
 #[serde(rename_all = "camelCase")]
 pub struct LaunchResult {
     pub pid: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LaunchMode {
+    Randomizer,
+    Archipelago,
+    Qol,
 }
 
 // ============================================================================
@@ -123,16 +131,34 @@ unsafe fn inject_dll(
 //
 // rvgl_exe_path : absolute path to rvgl.exe (from the UI's installPath)
 // extra_args    : optional extra CLI args forwarded to RVGL (e.g. "-window")
+// launch_mode   : game mode selected in the UI; defaults to a seeded launch
 // ============================================================================
 #[tauri::command]
 pub fn launch_game(
     app_handle: tauri::AppHandle,
     rvgl_exe_path: String,
     extra_args: String,
-    config_path: String,               
+    launch_mode: Option<LaunchMode>,
+    config_path: Option<String>,
     packlist: Option<Vec<String>>,
-    profile_name: String,
+    profile_name: Option<String>,
 ) -> Result<LaunchResult, String> {
+    let (config_path, profile_name) = if matches!(launch_mode, Some(LaunchMode::Qol)) {
+        (None, None)
+    } else {
+        let config_path = config_path
+            .as_deref()
+            .filter(|path| !path.is_empty())
+            .ok_or("A seed configuration is required for this mode.")?;
+        if config_path.contains('\0') {
+            return Err("The seed configuration path contains a null character.".into());
+        }
+        let profile_name = profile_name
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .ok_or("A profile name is required for this mode.")?;
+        (Some(config_path), Some(profile_name))
+    };
 
     // Revalidate immediately before injection in case the executable changed
     // after the installation was selected or while the app was closed.
@@ -199,7 +225,11 @@ pub fn launch_game(
         let prefpath = basepath.join("save");
 
         // Write the packlist file into the packs directory.
-        let packlist_filename = format!("rvgl-randomizer-{}.txt", profile_name);
+        let packlist_name = match profile_name {
+            Some(name) => format!("rvgl-randomizer-{name}"),
+            None => "rvgl-randomizer_qol".to_string(),
+        };
+        let packlist_filename = format!("{packlist_name}.txt");
         let packlist_path = packs_dir.join(&packlist_filename);
         let quoted_packlist = packs
             .into_iter()
@@ -211,7 +241,7 @@ pub fn launch_game(
 
         launcher_args.push(format!("-basepath \"{}\"", basepath.display()));
         launcher_args.push(format!("-prefpath \"{}\"", prefpath.display()));
-        launcher_args.push(format!("-packlist \"rvgl-randomizer-{}\"", profile_name));
+        launcher_args.push(format!("-packlist \"{packlist_name}\""));
     }
 
     // Append any user-supplied extra args after the launcher-specific ones.
@@ -219,14 +249,12 @@ pub fn launch_game(
         launcher_args.push(extra_args);
     }
 
-    // Always append -profile last.
-    launcher_args.push(format!("-profile \"{}\"", profile_name));
+    // Append the seed's -profile last when launching a seeded game.
+    if let Some(name) = profile_name {
+        launcher_args.push(format!("-profile \"{name}\""));
+    }
 
     let final_args = launcher_args.join(" ");
-
-    // --- NEW: Set Environment Variable ---
-    // Child processes spawned by CreateProcessA inherit the parent's environment.
-    std::env::set_var("RVGL_RANDOMIZER_CONFIG", &config_path);
 
     // --- Build CreateProcessA arguments ---
     let cmd_line = if final_args.is_empty() {
@@ -246,6 +274,15 @@ pub fn launch_game(
         let mut si = STARTUPINFOA::default();
         si.cb = std::mem::size_of::<STARTUPINFOA>() as u32;
         let mut pi = PROCESS_INFORMATION::default();
+
+        // RVGL inherits these settings when CreateProcessA starts it.
+        if let Some(path) = config_path {
+            std::env::remove_var("RVGL_RANDOMIZER_QOL_MODE");
+            std::env::set_var("RVGL_RANDOMIZER_CONFIG", path);
+        } else {
+            std::env::remove_var("RVGL_RANDOMIZER_CONFIG");
+            std::env::set_var("RVGL_RANDOMIZER_QOL_MODE", "true");
+        }
 
         // Start RVGL suspended so we can inject before any game code runs.
         CreateProcessA(
