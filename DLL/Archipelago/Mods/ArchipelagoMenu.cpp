@@ -9,6 +9,7 @@
 #include "RVGLMemory.h"
 #include "SDLFunctions.h"
 #include <algorithm>
+#include <string_view>
 
 namespace Randomizer {
 
@@ -26,23 +27,25 @@ constexpr int kVScancode = 25;
 
 MenuItemDescriptor g_archipelagoMainMenuItem{};
 MenuItemDescriptor* g_startRaceMainMenuItem = nullptr;
-MenuItemDescriptor g_connectionMenuItems[4]{};
+MenuItemDescriptor g_connectionMenuItems[5]{};
 alignas(8) MenuPanelDescriptor g_connectionMenuPanel{};
 bool g_connectionMenuInitialized = false;
 bool g_closeMenuAfterConnection = false;
 std::string g_serverUrlInput;
+std::string g_serverPortInput;
 std::string g_passwordInput;
 bool g_pasteShortcutHeld = false;
 
 // Native menu labels are locale-table indices. Borrow unused-in-this-menu
 // entries and restore them when leaving, including after a language reload.
-// The original entries are Laps, Length, Bronze Cup, Silver Cup and Gold Cup.
+// The original entries are Laps, Length, Bronze Cup, Silver Cup, Gold Cup and Platinum Cup.
 LocaleStringOverride g_menuLocaleOverrides[] = {
     {kTitleLabel, "Archipelago"},
     {kTitleLabel + 1, "Slot Name"},
-    {kTitleLabel + 2, "Server URL"},
-    {kTitleLabel + 3, "Password"},
-    {kTitleLabel + 4, "Connect"}
+    {kTitleLabel + 2, "Host"},
+    {kTitleLabel + 3, "Port"},
+    {kTitleLabel + 4, "Password"},
+    {kTitleLabel + 5, "Connect"}
 };
 
 MenuPanelDescriptor* ActivePanel(int slotIndex) {
@@ -77,11 +80,33 @@ void UpdateStartRaceMenuState(int slotIndex) {
     }
 }
 
-bool IsValidInput(const std::string& text, size_t limit) {
+bool IsValidInput(const std::string& text, size_t limit, bool allowSpaces) {
     // Reject the whole edit, rather than truncating a password or a pasted address.
-    // Use the game's Unicode library; only the length and single-line policy are ours.
-    return text.size() <= limit && RVGL_UTF8Check(text.c_str(), text.size()) == nullptr &&
-        std::none_of(text.begin(), text.end(), [](unsigned char c) { return c < 0x20 || c == 0x7f; });
+    if (text.size() > limit) {
+        return false;
+    }
+
+    // Use the game's Unicode library to check the encoding.
+    if (RVGL_UTF8Check(text.c_str(), text.size()) != nullptr) {
+        return false;
+    }
+
+    // Reject ASCII control bytes, including Delete.
+    for (unsigned char byte : text) {
+        if (byte < 0x20 || byte == 0x7f) {
+            return false;
+        }
+    }
+
+    if (!allowSpaces) {
+        return text.find(' ') == std::string::npos;
+    }
+    
+    return true;
+}
+
+bool IsPortInput(std::string_view text) {
+    return text.size() <= 5 && text.find_first_not_of("0123456789") == std::string_view::npos;
 }
 
 void ReadInput(int slotIndex, int itemIndex) {
@@ -101,8 +126,23 @@ void ReadInput(int slotIndex, int itemIndex) {
     }
 
     // Select the focused field's buffer and its maximum length in UTF-8 bytes.
-    std::string& value = itemIndex == 1 ? g_serverUrlInput : g_passwordInput;
-    const size_t limit = itemIndex == 1 ? 1023 : 255;
+    std::string* value;
+    switch (itemIndex) {
+    case 1:
+        value = &g_serverUrlInput;
+        break;
+    case 2:
+        value = &g_serverPortInput;
+        break;
+    case 3:
+        value = &g_passwordInput;
+        break;
+    default:
+        return;
+    }
+    const bool hostField = itemIndex == 1;
+    const bool portField = itemIndex == 2;
+    const size_t limit = hostField ? 1023 : 255;
 
     // Detect Ctrl+V using SDL's modifier flags and keyboard scancode states.
     const bool control = (RVGL_SDLGetModState() & kCtrlModifiers) != 0;
@@ -114,10 +154,10 @@ void ReadInput(int slotIndex, int itemIndex) {
         char* text = RVGL_SDLGetClipboardText();
         if (text != nullptr) {
             // Replace the entire field with the validated clipboard text.
-            if (IsValidInput(text, limit)) {
-                value = text;
+            if (portField ? IsPortInput(text) : IsValidInput(text, limit, !hostField)) {
+                *value = text;
             } else {
-                LogArchipelagoMessage("Paste rejected: use one line within the input length limit.");
+                LogArchipelagoMessage("Invalid input from clipboard. Paste rejected.");
             }
             // SDL owns the clipboard allocation, so use its matching free function.
             RVGL_SDLFree(text);
@@ -136,15 +176,15 @@ void ReadInput(int slotIndex, int itemIndex) {
     }
     if (*input == '\b') {
         // Remove one native display character, including its combining accents.
-        value.resize(static_cast<size_t>(RVGL_StringLastCharPos(value.c_str(), -1)));
+        value->resize(static_cast<size_t>(RVGL_StringLastCharPos(value->c_str(), -1)));
     } else if (static_cast<unsigned char>(*input) == 0x7f) {
         // Delete clears the entire field.
-        value.clear();
+        value->clear();
     } else if (static_cast<unsigned char>(*input) >= 0x20) {
         // Append printable input only if the complete value passes validation.
-        const std::string replacement = value + input;
-        if (IsValidInput(replacement, limit)) {
-            value = replacement;
+        const std::string replacement = *value + input;
+        if (portField ? IsPortInput(replacement) : IsValidInput(replacement, limit, !hostField)) {
+            *value = replacement;
         }
     }
 }
@@ -154,7 +194,7 @@ void DrawFormValue(int slotIndex, int itemIndex) {
     if (slot == nullptr) {
         return;
     }
-    if (itemIndex == 1 || itemIndex == 2) {
+    if (itemIndex >= 1 && itemIndex <= 3) {
         ReadInput(slotIndex, itemIndex);
     }
     std::string value;
@@ -165,6 +205,8 @@ void DrawFormValue(int slotIndex, int itemIndex) {
         }
     } else if (itemIndex == 1) {
         value = g_serverUrlInput;
+    } else if (itemIndex == 2) {
+        value = g_serverPortInput;
     } else {
         const auto count = RVGL_UTF8GetVisibleCharCount(const_cast<char*>(g_passwordInput.c_str()));
         value.assign(static_cast<size_t>(count), '*');
@@ -188,18 +230,18 @@ void DrawFormValue(int slotIndex, int itemIndex) {
 void UpdateConnectionMenuState() {
     const bool pending = IsArchipelagoConnectionPending();
     const bool connected = IsArchipelagoSlotConnected();
-    g_menuLocaleOverrides[4].replacement = pending ? "Connecting..." : connected ? "Connected" : "Connect";
-    for (int i = 1; i < 3; ++i) {
+    g_menuLocaleOverrides[5].replacement = pending ? "Connecting..." : connected ? "Connected" : "Connect";
+    for (int i = 1; i < 4; ++i) {
         g_connectionMenuItems[i].flags.enabled = !pending;
     }
     // Connected is a read-only status: greyed out and not selectable as an action.
-    g_connectionMenuItems[3].flags.selectable = !connected;
-    g_connectionMenuItems[3].flags.enabled = !pending && !connected;
+    g_connectionMenuItems[4].flags.selectable = !connected;
+    g_connectionMenuItems[4].flags.enabled = !pending && !connected;
 }
 
 void RestoreConnectionMenuLocaleStrings() {
     // The title is shared with the main-menu entry, so keep it when returning there.
-    for (int i = 1; i < 5; ++i) {
+    for (int i = 1; i < 6; ++i) {
         RestoreLocaleString(g_menuLocaleOverrides[i]);
     }
 }
@@ -229,10 +271,14 @@ bool HandleConnectionMenuAction(int slotIndex, uint32_t action) {
         return false;
     } else if (action == kConfirm) {
         // Confirm only submits Connect; field navigation uses the native up/down actions.
-        if (g_connectionMenuPanel.selectedItem != 3 || IsArchipelagoSlotConnected()) {
+        if (g_connectionMenuPanel.selectedItem != 4 || IsArchipelagoSlotConnected()) {
             return false;
         }
-        g_closeMenuAfterConnection = RequestArchipelagoConnection(g_serverUrlInput, g_passwordInput);
+        std::string server = g_serverUrlInput;
+        if (!g_serverPortInput.empty()) {
+            server += ":" + g_serverPortInput;
+        }
+        g_closeMenuAfterConnection = RequestArchipelagoConnection(server, g_passwordInput);
         return g_closeMenuAfterConnection;
     }
     const bool result = RVGL_HandleGenericMenuAction(slotIndex, action);
@@ -256,13 +302,13 @@ void InitializeMenu() {
     g_archipelagoMainMenuItem.labelId = kTitleLabel;
     // At +0x10, navigation rows hold their destination panel instead of a numeric binding.
     g_archipelagoMainMenuItem.valueBinding = reinterpret_cast<NumericMenuValue*>(&g_connectionMenuPanel);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         g_connectionMenuItems[i].labelId = kTitleLabel + i + 1;
         // Native flags: bit 0 = selectable, bit 1 = enabled. Skip the read-only slot.
         g_connectionMenuItems[i].flags.selectable = i != 0;
         g_connectionMenuItems[i].flags.enabled = i != 0;
-        g_connectionMenuItems[i].valueWidth = i == 3 ? 0.0f : 256.0f;
-        g_connectionMenuItems[i].drawValue = i == 3 ? nullptr : DrawFormValue;
+        g_connectionMenuItems[i].valueWidth = i == 4 ? 0.0f : 256.0f;
+        g_connectionMenuItems[i].drawValue = i == 4 ? nullptr : DrawFormValue;
     }
     g_connectionMenuInitialized = true;
 }
@@ -311,9 +357,26 @@ bool Hook_HandleMainMenuAction(int slotIndex, uint32_t action) {
 
 void ResetArchipelagoMenuProfile(const std::string& server) {
     g_serverUrlInput = server;
+    g_serverPortInput.clear();
     g_passwordInput.clear();
     g_pasteShortcutHeld = false;
     g_closeMenuAfterConnection = false;
+
+    const auto endWithoutWhitespace = std::remove_if(g_serverUrlInput.begin(), g_serverUrlInput.end(),
+        [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; });
+    g_serverUrlInput.erase(endWithoutWhitespace, g_serverUrlInput.end());
+
+    // A saved port is the numeric suffix after the last colon.
+    const size_t separator = g_serverUrlInput.find_last_of(':');
+    if (separator == std::string::npos) {
+        return;
+    }
+    const std::string port = g_serverUrlInput.substr(separator + 1);
+    if (port.empty() || !IsPortInput(port)) {
+        return;
+    }
+    g_serverPortInput = port;
+    g_serverUrlInput.erase(separator);
 }
 
 void UpdateArchipelagoMenu() {
@@ -328,11 +391,11 @@ void UpdateArchipelagoMenu() {
     if (slot == nullptr || slot->panel != &g_connectionMenuPanel || slot->nextPanel != &g_connectionMenuPanel) {
         return;
     }
-    const char* previousActionLabel = g_menuLocaleOverrides[4].replacement;
+    const char* previousActionLabel = g_menuLocaleOverrides[5].replacement;
     UpdateConnectionMenuState();
     // Only the action label changes while the form is open; static labels stay put.
-    if (g_menuLocaleOverrides[4].replacement != previousActionLabel) {
-        OverrideLocaleString(g_menuLocaleOverrides[4]);
+    if (g_menuLocaleOverrides[5].replacement != previousActionLabel) {
+        OverrideLocaleString(g_menuLocaleOverrides[5]);
     }
 
     if (g_closeMenuAfterConnection && IsArchipelagoSlotConnected()) {

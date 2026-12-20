@@ -140,23 +140,21 @@ bool SetServerAddress(ArchipelagoClientState& state, std::string& server) {
         }
         address.erase(0, schemeEnd + 3);
     }
-    // Give query-only resources a path separator: host?key=value becomes host/?key=value.
-    const size_t query = address.find('?');
-    if (query != std::string::npos && query < address.find('/')) {
-        address.insert(query, "/");
+    if (address.find_first_of("/?") != std::string::npos) {
+        LogArchipelagoMessage("Enter a host without a path or query.");
+        return false;
     }
-    const std::string authority = address.substr(0, address.find('/'));
-    if (authority.empty() || authority.find('@') != std::string::npos) {
+    if (address.empty() || address.find('@') != std::string::npos) {
         LogArchipelagoMessage("Enter a host without embedded credentials.");
         return false;
     }
-    // WebSocket++ already parses hosts, bracketed IPv6, paths and default ports.
+    // WebSocket++ already parses hosts, bracketed IPv6 and default ports.
     // Its port parser uses atoi, so reject incomplete/non-numeric ports ourselves.
     // Look after ']' for IPv6 so its internal colons are not mistaken for a port.
-    const size_t hostEnd = authority.front() == '[' ? authority.find(']') : 0;
-    const size_t colon = authority.find(':', hostEnd);
+    const size_t hostEnd = address.front() == '[' ? address.find(']') : 0;
+    const size_t colon = address.find(':', hostEnd);
     if (colon != std::string::npos) {
-        const std::string port = authority.substr(colon + 1);
+        const std::string port = address.substr(colon + 1);
         if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos) {
             LogArchipelagoMessage("The server port must be a number from 1 to 65535.");
             return false;
