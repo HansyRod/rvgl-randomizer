@@ -21,6 +21,7 @@ namespace Randomizer {
     void Hook_UpdateTimeTrialLeaderboards(int* carRaceData);
     void Hook_Pickup_CollectProgressObject(void* pickup);
     void Hook_Engine_UpdateRaceProgress();
+    void UpdateCupStagePlacementProgress(CupPostRaceState previousState);
     void Hook_Cup_OnStageFinished();
     void Hook_Race_TeardownAndSave();
 

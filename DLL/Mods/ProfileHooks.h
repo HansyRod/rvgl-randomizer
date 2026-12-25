@@ -17,6 +17,11 @@ namespace Randomizer {
     std::set<int64_t> GetArchipelagoProfileLocationChecks(const std::string& seed, int slot);
     void RemoveConfirmedArchipelagoProfileLocationChecks(
         const std::string& seed, int slot, const std::set<int64_t>& confirmedLocations);
+    void RecordArchipelagoProfileCupStagePlacement(const std::string& seed, int slot, const std::string& cupName,
+        int stageNumber, int place);
+    // Returns zero if this stage has no saved placement.
+    int GetArchipelagoProfileCupStagePlacement(const std::string& seed, int slot, const std::string& cupName,
+        int stageNumber);
     // Goal history survives confirmation and is stored separately from pending checks.
     void RecordArchipelagoProfileGoalLocations(const std::string& seed, int slot,
         const std::set<int64_t>& locationIds);

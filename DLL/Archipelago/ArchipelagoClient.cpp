@@ -304,6 +304,50 @@ void SyncCarsanityLocationChecks(ArchipelagoClientState& state, const std::set<i
     }
 }
 
+void SyncCupStageLocationChecks(ArchipelagoClientState& state, const std::set<int64_t>& confirmedLocations) {
+    // Called with the client mutex held, after validating the connected seed and slot.
+    if (!state.archipelagoConfig.has_value()) {
+        return;
+    }
+    const auto& seed = state.config.seed;
+    const int slot = state.archipelagoConfig->slotNumber;
+    const auto& locations = state.archipelagoConfig->locations;
+
+    // Restore the best placement known to the server before recovering missing checks.
+    // The server confirms location IDs. The seed's event keys identify the cup and stage.
+    for (const auto& location : locations) {
+        if (location.second <= 0 || confirmedLocations.count(location.second) == 0) {
+            continue;
+        }
+        const auto placement = ArchipelagoEventKeys::ParseCupStagePlaceEventKey(location.first);
+        if (placement.has_value()) {
+            // A confirmed top_3 establishes third place or better. The profile keeps any better finish.
+            RecordArchipelagoProfileCupStagePlacement(seed, slot, placement->cupName, placement->stageNumber,
+                placement->place);
+            state.queuedEventKeys.insert(location.first);
+        }
+    }
+
+    // Use the merged profile to find earned checks the server is still missing.
+    for (const auto& location : locations) {
+        if (location.second <= 0 || confirmedLocations.count(location.second) != 0) {
+            continue;
+        }
+        const auto placement = ArchipelagoEventKeys::ParseCupStagePlaceEventKey(location.first);
+        if (!placement.has_value()) {
+            continue;
+        }
+        const int bestPlace = GetArchipelagoProfileCupStagePlacement(seed, slot, placement->cupName,
+            placement->stageNumber);
+        // A saved second place satisfies top_2 and top_3, for example.
+        if (bestPlace > 0 && bestPlace <= placement->place) {
+            // Recover a placement saved before its pending check could be written.
+            RecordLocationCheck(state, location.second);
+            state.queuedEventKeys.insert(location.first);
+        }
+    }
+}
+
 bool HasCompletedGoal(const ArchipelagoClientState& state) {
     if (!state.archipelagoConfig.has_value() || state.requiredGoalLocations.empty()) {
         return false;
@@ -543,6 +587,7 @@ void StartArchipelagoClient() {
             RecordArchipelagoProfileGoalLocations(currentState.config.seed,
                 currentState.archipelagoConfig->slotNumber, completedGoalLocations);
             SyncCarsanityLocationChecks(currentState, confirmedLocations);
+            SyncCupStageLocationChecks(currentState, confirmedLocations);
             for (int64_t locationId : confirmedLocations) {
                 currentState.queuedLocationChecks.erase(locationId);
             }

@@ -48,6 +48,8 @@ constexpr char kKnockoutSection[] = "Knockout";
 constexpr char kVideoSection[] = "Video";
 std::string g_randomizerProfileName;
 
+using CupStagePlacements = std::map<std::string, std::map<std::string, int>>;
+
 // These settings belong to the active RVGL profile, just like the other options
 // in this file. Passwords remain in the connection menu/client and never enter JSON.
 struct ArchipelagoProfileData {
@@ -59,6 +61,8 @@ struct ArchipelagoProfileData {
     std::map<std::string, std::map<std::string, std::set<int64_t>>> completedLocations;
     // Seed -> slot number -> achieved goal locations, retained after confirmation.
     std::map<std::string, std::map<std::string, std::set<int64_t>>> completedGoalLocations;
+    // Seed -> slot number -> cup name -> stage number -> best finishing place.
+    std::map<std::string, std::map<std::string, CupStagePlacements>> cupStagePlacements;
     // Seed -> slot number -> owned item IDs. RVGL unlocks are boolean;
     // filler and repeated copies of an item have no additional unlock effect.
     std::map<std::string, std::map<std::string, std::set<int64_t>>> receivedItems;
@@ -136,6 +140,7 @@ bool SaveArchipelagoProfileData() {
         {"requiresPassword", g_archipelagoProfileData.requiresPassword},
         {"completedLocations", g_archipelagoProfileData.completedLocations},
         {"completedGoalLocations", g_archipelagoProfileData.completedGoalLocations},
+        {"cupStagePlacements", g_archipelagoProfileData.cupStagePlacements},
         {"receivedItems", g_archipelagoProfileData.receivedItems},
         {"carWins", g_archipelagoProfileData.carWins}
     };
@@ -203,6 +208,8 @@ void LoadArchipelagoProfileData(const char* profileName, const ConfigData& confi
                 decltype(g_archipelagoProfileData.completedLocations){});
             g_archipelagoProfileData.completedGoalLocations = data.value("completedGoalLocations",
                 decltype(g_archipelagoProfileData.completedGoalLocations){});
+            g_archipelagoProfileData.cupStagePlacements = data.value("cupStagePlacements",
+                decltype(g_archipelagoProfileData.cupStagePlacements){});
             g_archipelagoProfileData.receivedItems = data.value("receivedItems",
                 decltype(g_archipelagoProfileData.receivedItems){});
             g_archipelagoProfileData.carWins = data.value("carWins",
@@ -439,6 +446,41 @@ std::set<int64_t> GetArchipelagoProfileLocationChecks(const std::string& seed, i
     }
     const auto slotChecks = seedChecks->second.find(std::to_string(slot));
     return slotChecks == seedChecks->second.end() ? std::set<int64_t>{} : slotChecks->second;
+}
+
+// Save the first finish or an improvement for this seed, slot, cup, and stage.
+// A lower finishing place is better.
+void RecordArchipelagoProfileCupStagePlacement(const std::string& seed, int slot, const std::string& cupName,
+    int stageNumber, int place) {
+    if (g_archipelagoProfilePath.empty() || !IsValidUUID(g_archipelagoProfileData.uuid) ||
+        seed.empty() || slot <= 0 || cupName.empty() || stageNumber <= 0 || place <= 0) {
+        return;
+    }
+    auto& cupPlacements = g_archipelagoProfileData.cupStagePlacements[seed][std::to_string(slot)][cupName];
+    int& bestPlace = cupPlacements[std::to_string(stageNumber)];
+    if (bestPlace <= 0 || place < bestPlace) {
+        bestPlace = place;
+        SaveArchipelagoProfileData();
+    }
+}
+
+// Read the best finish from the loaded profile. Zero means the stage has no saved finish.
+int GetArchipelagoProfileCupStagePlacement(const std::string& seed, int slot, const std::string& cupName,
+    int stageNumber) {
+    const auto seedPlacements = g_archipelagoProfileData.cupStagePlacements.find(seed);
+    if (seedPlacements == g_archipelagoProfileData.cupStagePlacements.end()) {
+        return 0;
+    }
+    const auto slotPlacements = seedPlacements->second.find(std::to_string(slot));
+    if (slotPlacements == seedPlacements->second.end()) {
+        return 0;
+    }
+    const auto cupPlacements = slotPlacements->second.find(cupName);
+    if (cupPlacements == slotPlacements->second.end()) {
+        return 0;
+    }
+    const auto stagePlacement = cupPlacements->second.find(std::to_string(stageNumber));
+    return stagePlacement == cupPlacements->second.end() ? 0 : stagePlacement->second;
 }
 
 void RecordArchipelagoProfileGoalLocations(const std::string& seed, int slot,

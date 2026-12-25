@@ -101,6 +101,7 @@ add_library(randomizer SHARED
     Archipelago/Mods/ArchipelagoHooks.cpp
     Archipelago/Mods/ArchipelagoMenu.cpp
     Archipelago/Mods/Carsanity.cpp
+    Archipelago/Mods/CupStagePlacements.cpp
 
     # DebugUtils — debug tools
     DebugUtils/Logger.cpp        # OutputDebugStringA + file logging

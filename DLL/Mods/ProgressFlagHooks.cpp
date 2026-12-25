@@ -2,10 +2,12 @@
 #include "ArchipelagoClient.h"
 #include "ArchipelagoEventKeys.h"
 #include "Carsanity.h"
+#include "CupStagePlacements.h"
 #include "Addresses.h"
 #include "KnockoutMode.h"
 #include "Logger.h"
 #include "MenuMod.h"
+#include "RandomizerState.h"
 #include "RVGLMemory.h"
 #include "ThirtyCarCupMod.h"
 #include "TrackHooks.h"
@@ -23,6 +25,7 @@ enum class ProgressEventKind {
     SingleRaceWon,
     KnockoutRaceWon,
     ChampionshipWon,
+    CupStageFinished,
     StuntArenaStarCaught
 };
 
@@ -38,6 +41,8 @@ const char* GetProgressEventName(ProgressEventKind kind) {
         return "KnockoutRaceWon";
     case ProgressEventKind::ChampionshipWon:
         return "ChampionshipWon";
+    case ProgressEventKind::CupStageFinished:
+        return "CupStageFinished";
     case ProgressEventKind::StuntArenaStarCaught:
         return "StuntArenaStarCaught";
     default:
@@ -127,6 +132,18 @@ void EmitChampionshipWonEvent(int difficultyTier) {
     );
 
     Randomizer::QueueArchipelagoEventKey(eventKey);
+}
+
+void EmitCupStageFinishedEvent(const char* cupName, int stageNumber, int finishPlace) {
+    Logger::TimestampLogf(
+        "[ProgressFlagHooks] %s cup=%s stage=%d place=%d",
+        GetProgressEventName(ProgressEventKind::CupStageFinished),
+        cupName,
+        stageNumber,
+        finishPlace
+    );
+
+    Randomizer::HandleArchipelagoCupStagePlacement(cupName, stageNumber, finishPlace);
 }
 
 void EmitStuntArenaStarCaughtEvent(int starId) {
@@ -313,6 +330,38 @@ void Hook_Engine_UpdateRaceProgress() {
         TRACKPROGRESS_RACE_WON,
         ProgressEventKind::SingleRaceWon
     );
+}
+
+void UpdateCupStagePlacementProgress(CupPostRaceState previousState) {
+    // RVGL enters AwaitingReady after finalizing the race results, before advancing the cup stage.
+    // Skip replay playback and frames outside that one-time transition.
+    if (previousState != CupPostRaceState::Initial || GetCupPostRaceState() != CupPostRaceState::AwaitingReady ||
+        IsReplayPlayback()) {
+        return;
+    }
+
+    const CupProfile* cup = GetActiveCupRef();
+    const int stage = GetCurrentCupStageIndex();
+    const CarEntityRuntime* player = GetLocalPlayerCar();
+    const RaceResultEntry* results = GetRaceResultTable();
+    // Skip missing race data, invalid stage indices, and players without a recorded finish time.
+    if (cup == nullptr || stage < 0 || stage >= cup->numStages || player == nullptr || results == nullptr ||
+        player->finishTimeMs <= 0) {
+        return;
+    }
+
+    const int position = player->finishPosition;
+    // Skip unplaced players and positions outside the cup roster or result table.
+    if (position < 0 || position >= cup->numCars || position >= randomizerMaxCarCount) {
+        return;
+    }
+    const RaceResultEntry& result = results[position];
+    // Skip DNFs and result entries that belong to a different car or finish time.
+    if (result.car != player || result.dnfFlag != 0 || result.totalTimeMs != static_cast<uint32_t>(player->finishTimeMs)) {
+        return;
+    }
+
+    EmitCupStageFinishedEvent(cup->internalName, stage + 1, position + 1);
 }
 
 void Hook_Cup_OnStageFinished() {

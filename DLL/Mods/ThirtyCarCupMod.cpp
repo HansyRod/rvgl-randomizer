@@ -4,6 +4,7 @@
 #include "CupOpponentGrid.h"
 #include "ExtendedCupResults.h"
 #include "ExtendedCupStandingsTable.h"
+#include "ProgressFlagHooks.h"
 #include "ProgressTableHooks.h"
 #include "RaceInitHooks.h"
 #include "RandomizerState.h"
@@ -275,13 +276,7 @@ void ApplyThirtyCarCupGrid() {
 
 }
 
-void Hook_UpdateCupPostRaceProgress() {
-    if (!IsThirtyCarCupActive() || !IsRaceFinished()) {
-        Orig_UpdateCupPostRaceProgress();
-        return;
-    }
-
-    CupPostRaceState postRaceStateBefore = GetCupPostRaceState();
+void HandleThirtyCarCupPostRaceProgress(CupPostRaceState postRaceStateBefore) {
 
     NativePendingSnapshot nativePendingBefore = {};
     if (postRaceStateBefore == CupPostRaceState::Standings) {
@@ -325,6 +320,17 @@ void Hook_UpdateCupPostRaceProgress() {
     SortExtendedCupStandings(g_cupState.activeCup, g_cupState.results);
     UpdateExtendedCupResultFromStandings(g_cupState.active, g_cupState.activeCup, g_cupState.results);
     MirrorExtendedCupTables(g_cupState.activeCup, g_cupState.results);
+}
+
+void Hook_UpdateCupPostRaceProgress() {
+    const CupPostRaceState postRaceStateBefore = GetCupPostRaceState();
+    if (!IsThirtyCarCupActive() || !IsRaceFinished()) {
+        Orig_UpdateCupPostRaceProgress();
+    }
+    else {
+        HandleThirtyCarCupPostRaceProgress(postRaceStateBefore);
+    }
+    UpdateCupStagePlacementProgress(postRaceStateBefore);
 }
 
 bool HandleThirtyCarCupOnStageFinished() {
