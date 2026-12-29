@@ -48,6 +48,13 @@ constexpr char kKnockoutSection[] = "Knockout";
 constexpr char kVideoSection[] = "Video";
 std::string g_randomizerProfileName;
 
+// The user's original DefaultProfile value, captured at startup from the global
+// settings load (rvgl.ini [Misc] DefaultProfile). Ini_SaveProfile(NULL) persists
+// the DefaultProfile global to rvgl.ini, so we temporarily swap in this value
+// during such saves to keep the randomizer's profile choice from being stored.
+char g_originalDefaultProfile[32] = {};
+bool g_originalDefaultProfileCaptured = false;
+
 using CupStagePlacements = std::map<std::string, std::map<std::string, int>>;
 
 // These settings belong to the active RVGL profile, just like the other options
@@ -650,6 +657,18 @@ void Hook_LoadSettingsFromIni(char* profileName) {
 
     Orig_LoadSettingsFromIni(profileName);
 
+    // The global settings load (profileName == nullptr) reads [Misc] DefaultProfile
+    // from rvgl.ini into the global. Capture it here — before Profile_LoadAndReset
+    // overwrites the global with the randomizer's profile name — so Ini_SaveProfile
+    // can restore it later instead of persisting the randomizer's choice.
+    // Only applies in Randomizer/Archipelago modes; Enhanced (QoL) mode keeps the
+    // normal behavior of persisting profile changes.
+    if (profileName == nullptr && !ctx.config.qolMode && !g_originalDefaultProfileCaptured) {
+        const char* globalDefault = reinterpret_cast<const char*>(AbsFromRva(RVA_DEFAULT_PROFILE));
+        strncpy_s(g_originalDefaultProfile, sizeof(g_originalDefaultProfile), globalDefault, _TRUNCATE);
+        g_originalDefaultProfileCaptured = true;
+    }
+
     // Set CupDC flag according to the config info.
     if (!ctx.config.qolMode) {
         bool useCupDC = ctx.config.useCupDC;
@@ -680,11 +699,27 @@ void Hook_LoadSettingsFromIni(char* profileName) {
 }
 
 bool Hook_Ini_SaveProfile(char* profileName) {
-    const bool nativeResult = Orig_Ini_SaveProfile(profileName);
     if (profileName == nullptr) {
-        return nativeResult;
+        // Ini_SaveProfile(NULL) persists the DefaultProfile global to rvgl.ini.
+        // In Randomizer/Archipelago modes, temporarily swap in the user's original
+        // profile name so the randomizer's profile choice is not stored, then
+        // restore the session value right after. Enhanced (QoL) mode skips the
+        // swap so profile changes persist normally.
+        if (!GetRandomizerContext().config.qolMode && g_originalDefaultProfileCaptured) {
+            char* globalDefault = reinterpret_cast<char*>(AbsFromRva(RVA_DEFAULT_PROFILE));
+            char sessionValue[sizeof(g_originalDefaultProfile)] = {};
+            strncpy_s(sessionValue, sizeof(sessionValue), globalDefault, _TRUNCATE);
+            strncpy_s(globalDefault, sizeof(g_originalDefaultProfile), g_originalDefaultProfile, _TRUNCATE);
+
+            const bool nativeResult = Orig_Ini_SaveProfile(nullptr);
+
+            strncpy_s(globalDefault, sizeof(g_originalDefaultProfile), sessionValue, _TRUNCATE);
+            return nativeResult;
+        }
+        return Orig_Ini_SaveProfile(nullptr);
     }
 
+    const bool nativeResult = Orig_Ini_SaveProfile(profileName);
     const bool customResult = SaveRandomizerProfileSettings(profileName);
     return nativeResult && customResult;
 }

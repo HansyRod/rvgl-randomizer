@@ -524,6 +524,9 @@ constexpr uint32_t RVA_FRONTEND_CUP_RESULT_FLAG_PTR = 0x002a7470;
 constexpr uint32_t RVA_GAME_STATE_FUNCTION_PTR = 0x002a62c0;
 constexpr uint32_t RVA_MENU_INITIALIZE_FRONTEND_PTR = 0x002a47f0;
 
+// DefaultProfile - 32-byte global buffer holding the name of the currently selected profile.
+constexpr uint32_t RVA_DEFAULT_PROFILE = 0x00B437C7;
+
 
 
 
